@@ -5859,8 +5859,8 @@ export function createChunk(
       addStreetFurniture(parent, -swEdge, -swEdge, -Math.PI / 2, false, true);
     }
 
-    // Driveways stay flat at padTop all the way to LOT_HALF (never dipping below urbanLot y=0.18),
-    // then slope smoothly across the sidewalk & curb down to the street surface.
+    // Driveways stay flat at padTop across the lot, then follow one smooth S-curve
+    // across the sidewalk and curb gap down to the road edge (never onto the road).
     const addCityDriveway = (
       dir: 'N' | 'S' | 'E' | 'W',
       cross: number,
@@ -5868,73 +5868,114 @@ export function createChunk(
       padTop: number,
       width = 6.4,
     ) => {
-      const isZ = dir === 'N' || dir === 'S';
       const sign = dir === 'S' || dir === 'E' ? 1 : -1;
       const roadEdge = halfBlock - roadHalf; // 29.0
-      const addSlopedSlab = (
-        rStart: number,
-        rEnd: number,
-        topA: number,
-        topB: number,
-        thick: number,
-        mat: THREE.Material,
-        w: number,
-        lateralOffset = 0,
-        raiseTop = 0,
-      ) => {
-        const horizLen = Math.abs(rEnd - rStart);
-        if (horizLen < 0.08) return;
-        const drop = topA - topB;
-        const angle = Math.atan2(drop, horizLen);
-        const geoLen = horizLen / Math.cos(angle);
-        const midR = (rStart + rEnd) / 2;
-        const midTop = (topA + topB) / 2 + raiseTop;
-        const centerY = midTop - (thick / 2) * Math.cos(angle);
-        const m = new THREE.Mesh(boxGeo, mat);
-        m.scale.set(isZ ? w : geoLen, thick, isZ ? geoLen : w);
-        if (isZ) m.rotation.x = sign * angle;
-        else m.rotation.z = -sign * angle;
-        const cPos = cross + lateralOffset;
-        m.position.set(isZ ? cPos : midR, centerY, isZ ? midR : cPos);
-        parent.add(m);
+      const signedLotEdge = sign * LOT_HALF;
+      const rampLen = roadEdge - LOT_HALF; // 3.2: lot edge to road edge
+      const endTop = 0.045; // just above road surface 0.04
+      const flatLen = Math.max(0, Math.abs(signedLotEdge - padEdge));
+      const halfW = width / 2;
+      // Local space: x runs from the lot edge (0) toward the road (+rampLen), y is up, z is sideways.
+      const smoothTop = (s: number) => {
+        if (s <= 0) return padTop;
+        const t = Math.min(1, s / rampLen);
+        const e = t * t * (3 - 2 * t);
+        return padTop + (endTop - padTop) * e;
+      };
+      const place = (mesh: THREE.Mesh) => {
+        if (dir === 'E') mesh.position.set(LOT_HALF, 0, cross);
+        else if (dir === 'W') {
+          mesh.rotation.y = Math.PI;
+          mesh.position.set(-LOT_HALF, 0, cross);
+        } else if (dir === 'S') {
+          mesh.rotation.y = -Math.PI / 2;
+          mesh.position.set(cross, 0, LOT_HALF);
+        } else {
+          mesh.rotation.y = Math.PI / 2;
+          mesh.position.set(cross, 0, -LOT_HALF);
+        }
+        parent.add(mesh);
+      };
+      const addGeo = (positions: number[], mat: THREE.Material) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.computeVertexNormals();
+        place(new THREE.Mesh(geo, mat));
       };
 
-      // 1. Flat approach strip across urbanLot from parking pad edge flush to signed LOT_HALF (no overlap onto pad)
-      const signedLotEdge = sign * LOT_HALF;
-      if (Math.abs(signedLotEdge - padEdge) > 0.1) {
-        addSlopedSlab(padEdge, signedLotEdge, padTop, padTop, 0.11, matAsphalt, width);
-        for (const lside of [-1, 1]) {
-          addSlopedSlab(
-            padEdge + sign * 0.04,
-            signedLotEdge - sign * 0.03,
-            padTop,
-            padTop,
-            0.02,
-            matWhiteLine,
-            0.16,
-            lside * (width / 2 - 0.32),
-            0.022,
-          );
+      // 1. Flat approach strip across urbanLot from parking pad edge to the lot edge (no overlap onto pad)
+      if (flatLen > 0.1) {
+        const midR = (padEdge + signedLotEdge) / 2;
+        const approach = new THREE.Mesh(boxGeo, matAsphalt);
+        const isZ = dir === 'N' || dir === 'S';
+        approach.scale.set(isZ ? width : flatLen, 0.11, isZ ? flatLen : width);
+        approach.position.set(isZ ? cross : midR, padTop - 0.055, isZ ? midR : cross);
+        parent.add(approach);
+      }
+
+      // 2. One smooth driveway surface from the lot edge down to the road edge.
+      // The sidewalk and curb are cut at the gap, so the ramp is one clean curve with no kinks.
+      {
+        const segs = 24;
+        const bottomY = 0;
+        const pos: number[] = [];
+        const tri = (
+          ax: number, ay: number, az: number,
+          bx: number, by: number, bz: number,
+          cx: number, cy: number, cz: number,
+        ) => pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+        for (let i = 0; i < segs; i++) {
+          const xa = (rampLen * i) / segs;
+          const xb = (rampLen * (i + 1)) / segs;
+          const ya = smoothTop(xa);
+          const yb = smoothTop(xb);
+          // Top surface (normal up)
+          tri(xa, ya, -halfW, xa, ya, halfW, xb, yb, halfW);
+          tri(xa, ya, -halfW, xb, yb, halfW, xb, yb, -halfW);
+          // Side face at +z
+          tri(xa, ya, halfW, xa, bottomY, halfW, xb, bottomY, halfW);
+          tri(xa, ya, halfW, xb, bottomY, halfW, xb, yb, halfW);
+          // Side face at -z
+          tri(xa, ya, -halfW, xb, bottomY, -halfW, xa, bottomY, -halfW);
+          tri(xa, ya, -halfW, xb, yb, -halfW, xb, bottomY, -halfW);
         }
+        // End faces (lot edge and road edge)
+        const yStart = smoothTop(0);
+        tri(0, yStart, -halfW, 0, bottomY, halfW, 0, yStart, halfW);
+        tri(0, yStart, -halfW, 0, bottomY, -halfW, 0, bottomY, halfW);
+        tri(rampLen, endTop, -halfW, rampLen, endTop, halfW, rampLen, bottomY, halfW);
+        tri(rampLen, endTop, -halfW, rampLen, bottomY, halfW, rampLen, bottomY, -halfW);
+        addGeo(pos, matAsphalt);
       }
-      // 2. Sloped apron across the sidewalk (stays clear above sidewalk 0.12 and curb 0.145) down to the curb line
-      const curbLine = roadEdge - 0.24; // 28.76: inner face of the curb
-      addSlopedSlab(signedLotEdge, sign * curbLine, padTop, 0.135, 0.12, matAsphalt, width);
-      for (const lside of [-1, 1]) {
-        addSlopedSlab(
-          signedLotEdge + sign * 0.03,
-          sign * (curbLine - 0.05),
-          padTop,
-          0.136,
-          0.02,
-          matWhiteLine,
-          0.16,
-          lside * (width / 2 - 0.32),
-          0.022,
-        );
+
+      // 3. White edge lines follow the flat strip and the curve, slightly above the surface.
+      {
+        const sStart = -flatLen + 0.04;
+        const sEnd = rampLen - 0.08;
+        const stripW = 0.16;
+        const lineY = 0.014;
+        const segs = 16;
+        const pos: number[] = [];
+        const tri = (
+          ax: number, ay: number, az: number,
+          bx: number, by: number, bz: number,
+          cx: number, cy: number, cz: number,
+        ) => pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+        for (const lside of [-1, 1]) {
+          const zC = lside * (halfW - 0.32);
+          const z0 = zC - stripW / 2;
+          const z1 = zC + stripW / 2;
+          for (let i = 0; i < segs; i++) {
+            const xa = sStart + ((sEnd - sStart) * i) / segs;
+            const xb = sStart + ((sEnd - sStart) * (i + 1)) / segs;
+            const ya = smoothTop(xa) + lineY;
+            const yb = smoothTop(xb) + lineY;
+            tri(xa, ya, z0, xa, ya, z1, xb, yb, z1);
+            tri(xa, ya, z0, xb, yb, z1, xb, yb, z0);
+          }
+        }
+        addGeo(pos, matWhiteLine);
       }
-      // 3. Curb ramp through the curb gap, ending exactly at the road edge (never overlaps the road)
-      addSlopedSlab(sign * curbLine, sign * roadEdge, 0.135, 0.045, 0.1, matAsphalt, width);
     };
 
     for (const d of activeDriveways) {
@@ -6230,45 +6271,60 @@ export function createChunk(
       adjCurbD = curbD + 0.04;
       adjCurbZ = curbZ + sign * 0.02;
     }
-    const swMesh = new THREE.Mesh(boxGeo, matSidewalk);
-    swMesh.scale.set(adjSwW, 0.16, adjSwD);
-    swMesh.position.set(adjSwX, 0.04, adjSwZ);
-    group.add(swMesh);
-    if (curbGaps && curbGaps.length > 0) {
-      // Cut curb pieces around driveways so the apron can drop cleanly to the road edge
-      const alongX = adjCurbW >= adjCurbD;
-      const spanMin = (alongX ? adjCurbX : adjCurbZ) - (alongX ? adjCurbW : adjCurbD) / 2;
-      const spanMax = (alongX ? adjCurbX : adjCurbZ) + (alongX ? adjCurbW : adjCurbD) / 2;
-      const emitCurb = (a: number, b: number) => {
-        if (b - a < 0.05) return;
-        const seg = new THREE.Mesh(boxGeo, matCurb);
-        const mid = (a + b) / 2;
-        if (alongX) {
-          seg.scale.set(b - a, 0.181, adjCurbD);
-          seg.position.set(mid, 0.0545, adjCurbZ);
-        } else {
-          seg.scale.set(adjCurbW, 0.181, b - a);
-          seg.position.set(adjCurbX, 0.0545, mid);
-        }
-        group.add(seg);
-      };
+    const alongX = adjCurbW >= adjCurbD;
+    const emitSeg = (
+      a: number,
+      b: number,
+      cross: number,
+      acrossW: number,
+      thick: number,
+      centerY: number,
+      mat: THREE.Material,
+    ) => {
+      if (b - a < 0.05) return;
+      const seg = new THREE.Mesh(boxGeo, mat);
+      const mid = (a + b) / 2;
+      if (alongX) {
+        seg.scale.set(b - a, thick, acrossW);
+        seg.position.set(mid, centerY, cross);
+      } else {
+        seg.scale.set(acrossW, thick, b - a);
+        seg.position.set(mid, centerY, cross);
+      }
+      group.add(seg);
+    };
+    const emitSpan = (
+      spanMin: number,
+      spanMax: number,
+      cross: number,
+      acrossW: number,
+      thick: number,
+      centerY: number,
+      mat: THREE.Material,
+    ) => {
+      if (!curbGaps || curbGaps.length === 0) {
+        emitSeg(spanMin, spanMax, cross, acrossW, thick, centerY, mat);
+        return;
+      }
+      // Cut the piece around driveway gaps (sidewalk and curb both open there)
       const sortedGaps = [...curbGaps].sort((p, q) => p[0] - q[0]);
       let cursor = spanMin;
       for (const [g0, g1] of sortedGaps) {
         const a = Math.max(g0, spanMin);
         const b = Math.min(g1, spanMax);
         if (b <= cursor + 0.001) continue;
-        if (a > cursor) emitCurb(cursor, Math.min(a, spanMax));
+        if (a > cursor) emitSeg(cursor, Math.min(a, spanMax), cross, acrossW, thick, centerY, mat);
         cursor = Math.max(cursor, b);
         if (cursor >= spanMax) break;
       }
-      if (cursor < spanMax) emitCurb(cursor, spanMax);
-    } else {
-      const curbMesh = new THREE.Mesh(boxGeo, matCurb);
-      curbMesh.scale.set(adjCurbW, 0.181, adjCurbD);
-      curbMesh.position.set(adjCurbX, 0.0545, adjCurbZ);
-      group.add(curbMesh);
-    }
+      if (cursor < spanMax) emitSeg(cursor, spanMax, cross, acrossW, thick, centerY, mat);
+    };
+    const swSpanMin = (alongX ? adjSwX : adjSwZ) - (alongX ? adjSwW : adjSwD) / 2;
+    const swSpanMax = (alongX ? adjSwX : adjSwZ) + (alongX ? adjSwW : adjSwD) / 2;
+    emitSpan(swSpanMin, swSpanMax, alongX ? adjSwZ : adjSwX, alongX ? adjSwD : adjSwW, 0.16, 0.04, matSidewalk);
+    const curbSpanMin = (alongX ? adjCurbX : adjCurbZ) - (alongX ? adjCurbW : adjCurbD) / 2;
+    const curbSpanMax = (alongX ? adjCurbX : adjCurbZ) + (alongX ? adjCurbW : adjCurbD) / 2;
+    emitSpan(curbSpanMin, curbSpanMax, alongX ? adjCurbZ : adjCurbX, alongX ? adjCurbD : adjCurbW, 0.181, 0.0545, matCurb);
   };
 
   const createHorizontalArcGeo = (
