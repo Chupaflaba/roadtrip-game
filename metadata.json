@@ -1,0 +1,6 @@
+{
+  "name": "Road Trip 3D",
+  "description": "An open-world 3D driving game featuring suburban neighborhoods, a small city downtown, dynamic weather, time-of-day lighting, traffic, pedestrians, fuel stations, and police patrols.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
