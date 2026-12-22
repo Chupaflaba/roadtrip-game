@@ -4395,24 +4395,83 @@ export function createChunk(
         addPart(g, boxGeo, martMat(`ctna-${accent}`, accent, { roughness: 0.6 }), 0.248, 0.2, 0.248, x, y + 0.22, z);
         addPart(g, coneGeo, martMat(`ctn-${body}`, body), 0.26, 0.16, 0.26, x, y + 0.52, z, 0, Math.PI / 4, 0);
       };
-      const buildBag = (
-        g: THREE.Object3D,
-        x: number,
-        y: number,
-        z: number,
-        body: number,
-        accent: number,
-        ry = 0,
-      ) => {
+      const buildChipBag = (g: THREE.Object3D, x: number, y: number, z: number, ry: number, variant = 0) => {
+        const pal = [
+          { body: 0xfacc15, band: 0xdc2626, logo: 0xfef08a },
+          { body: 0xea580c, band: 0xfef08a, logo: 0xffffff },
+          { body: 0x2563eb, band: 0xfacc15, logo: 0xdbeafe },
+        ][variant % 3];
         const bag = new THREE.Group();
-        bag.position.set(x, y + 0.28, z);
+        bag.position.set(x, y + 0.24, z);
         bag.rotation.y = ry;
-        const bagMat = martMat(`bag-${body}`, body, { roughness: 0.45 });
-        addPart(bag, sphereGeo, bagMat, 0.42, 0.52, 0.22, 0, 0, 0);
-        addPart(bag, boxGeo, bagMat, 0.34, 0.08, 0.08, 0, 0.26, 0);
-        addPart(bag, boxGeo, bagMat, 0.34, 0.08, 0.08, 0, -0.26, 0);
-        addPart(bag, boxGeo, martMat(`baga-${accent}`, accent, { roughness: 0.5 }), 0.3, 0.17, 0.235, 0, -0.02, 0.005);
-        addPart(bag, cylGeo, martMat('baglogo', 0xffffff, { roughness: 0.5 }), 0.12, 0.02, 0.12, 0, 0.11, 0.115, Math.PI / 2, 0, 0);
+        const bodyMat = martMat(`chipbag-${pal.body}`, pal.body, { roughness: 0.4 });
+        const crimpMat = martMat(`chipcrimp-${pal.body}`, pal.body, { roughness: 0.35 });
+        const bandMat = martMat(`chipband-${pal.band}`, pal.band, { roughness: 0.5 });
+        // Puffed foil bag with crimped top and bottom seams
+        addPart(bag, sphereGeo, bodyMat, 0.44, 0.44, 0.2, 0, 0, 0);
+        addPart(bag, boxGeo, crimpMat, 0.36, 0.06, 0.07, 0, 0.225, 0);
+        addPart(bag, boxGeo, crimpMat, 0.36, 0.06, 0.07, 0, -0.225, 0);
+        // Colour band, round logo and two golden chips on the front
+        addPart(bag, boxGeo, bandMat, 0.32, 0.15, 0.21, 0, -0.05, 0.004);
+        addPart(bag, cylGeo, martMat(`chiplogo-${pal.logo}`, pal.logo, { roughness: 0.45 }), 0.15, 0.02, 0.15, 0, 0.105, 0.1, Math.PI / 2, 0, 0);
+        addPart(bag, cylGeo, bandMat, 0.09, 0.02, 0.09, 0, 0.105, 0.108, Math.PI / 2, 0, 0);
+        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, -0.06, -0.055, 0.114, 0, 0, 0.3);
+        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, 0.06, -0.04, 0.115, 0, 0, -0.2);
+        g.add(bag);
+      };
+      const buildPretzelBag = (g: THREE.Object3D, x: number, y: number, z: number, ry: number, variant = 0) => {
+        const pal = [
+          { body: 0x2563eb, band: 0xfef08a },
+          { body: 0x1d4ed8, band: 0xffffff },
+        ][variant % 2];
+        const bag = new THREE.Group();
+        bag.position.set(x, y + 0.24, z);
+        bag.rotation.y = ry;
+        const bodyMat = martMat(`pretzelbag-${pal.body}`, pal.body, { roughness: 0.4 });
+        addPart(bag, sphereGeo, bodyMat, 0.42, 0.44, 0.2, 0, 0, 0);
+        addPart(bag, boxGeo, bodyMat, 0.36, 0.06, 0.07, 0, 0.225, 0);
+        addPart(bag, boxGeo, bodyMat, 0.36, 0.06, 0.07, 0, -0.225, 0);
+        addPart(bag, boxGeo, martMat(`pretzelband-${pal.band}`, pal.band, { roughness: 0.5 }), 0.32, 0.13, 0.21, 0, 0.1, 0.004);
+        // Pretzel knot picture with salt dots
+        addPart(bag, donutGeo, martMat('pretzelPic', 0xb45309, { roughness: 0.65 }), 0.6, 0.6, 0.9, 0, -0.06, 0.104, Math.PI / 2, 0, 0);
+        addPart(bag, sphereGeo, martMat('pretzelSalt', 0xffffff, { roughness: 0.6 }), 0.03, 0.03, 0.02, -0.045, -0.015, 0.12);
+        addPart(bag, sphereGeo, martMat('pretzelSalt', 0xffffff, { roughness: 0.6 }), 0.03, 0.03, 0.02, 0.05, -0.085, 0.12);
+        addPart(bag, sphereGeo, martMat('pretzelSalt', 0xffffff, { roughness: 0.6 }), 0.03, 0.03, 0.02, 0.01, -0.12, 0.12);
+        g.add(bag);
+      };
+      const buildJerkyPouch = (g: THREE.Object3D, x: number, y: number, z: number, ry: number) => {
+        const bag = new THREE.Group();
+        bag.position.set(x, y + 0.24, z);
+        bag.rotation.y = ry;
+        addPart(bag, sphereGeo, martMat('jerkyBag', 0x7f1d1d, { roughness: 0.45 }), 0.34, 0.44, 0.18, 0, 0, 0);
+        addPart(bag, boxGeo, martMat('jerkyCrimp', 0x450a0a, { roughness: 0.5 }), 0.3, 0.07, 0.07, 0, 0.22, 0);
+        addPart(bag, boxGeo, martMat('jerkyCrimp', 0x450a0a, { roughness: 0.5 }), 0.3, 0.07, 0.07, 0, -0.22, 0);
+        // Cream brand band with round badge
+        addPart(bag, boxGeo, martMat('jerkyBand', 0xfca5a5, { roughness: 0.5 }), 0.26, 0.11, 0.19, 0, 0.11, 0.004);
+        addPart(bag, cylGeo, martMat('jerkyBag', 0x7f1d1d, { roughness: 0.45 }), 0.08, 0.02, 0.08, 0, 0.11, 0.1, Math.PI / 2, 0, 0);
+        // Smoky window showing strips of beef jerky
+        addPart(bag, boxGeo, martMat('jerkyWindow', 0x3b1c0f, { roughness: 0.5 }), 0.22, 0.2, 0.02, 0, -0.06, 0.088);
+        addPart(bag, boxGeo, martMat('jerkyStrip', 0xa16207, { roughness: 0.6 }), 0.055, 0.19, 0.02, -0.065, -0.06, 0.098, 0, 0, 0.12);
+        addPart(bag, boxGeo, martMat('jerkyStrip2', 0x92400e, { roughness: 0.6 }), 0.055, 0.19, 0.02, 0, -0.06, 0.1);
+        addPart(bag, boxGeo, martMat('jerkyStrip', 0xa16207, { roughness: 0.6 }), 0.055, 0.19, 0.02, 0.065, -0.06, 0.098, 0, 0, -0.12);
+        g.add(bag);
+      };
+      const buildTrailMixPouch = (g: THREE.Object3D, x: number, y: number, z: number, ry: number) => {
+        const bag = new THREE.Group();
+        bag.position.set(x, y + 0.24, z);
+        bag.rotation.y = ry;
+        addPart(bag, sphereGeo, martMat('trailBag', 0x16a34a, { roughness: 0.4 }), 0.42, 0.44, 0.2, 0, 0, 0);
+        addPart(bag, boxGeo, martMat('trailCrimp', 0x14532d, { roughness: 0.5 }), 0.36, 0.06, 0.07, 0, 0.225, 0);
+        addPart(bag, boxGeo, martMat('trailCrimp', 0x14532d, { roughness: 0.5 }), 0.36, 0.06, 0.07, 0, -0.225, 0);
+        // Yellow label band with green badge
+        addPart(bag, boxGeo, martMat('trailBand', 0xfef08a, { roughness: 0.5 }), 0.3, 0.11, 0.21, 0, 0.1, 0.004);
+        addPart(bag, cylGeo, martMat('trailBag', 0x16a34a, { roughness: 0.4 }), 0.09, 0.02, 0.09, 0, 0.1, 0.11, Math.PI / 2, 0, 0);
+        // Clear window with nuts, raisins and candy pieces
+        addPart(bag, boxGeo, martMat('trailWindow', 0xecfccb, { roughness: 0.45 }), 0.24, 0.18, 0.02, 0, -0.06, 0.088);
+        const mixCols = [0xb45309, 0xf59e0b, 0x4c1d95, 0xef4444, 0xfacc15, 0x78350f, 0x22c55e, 0x7c2d12];
+        for (let mi = 0; mi < 8; mi++) {
+          addPart(bag, sphereGeo, martMat(`mix-${mixCols[mi]}`, mixCols[mi], { roughness: 0.55 }), 0.065, 0.065, 0.045, -0.08 + (mi % 4) * 0.053, -0.108 + Math.floor(mi / 4) * 0.085 + (mi % 2) * 0.012, 0.1);
+        }
         g.add(bag);
       };
       const buildBar = (
@@ -4441,15 +4500,21 @@ export function createChunk(
         const hd = new THREE.Group();
         hd.position.set(x, y, z);
         hd.rotation.y = ry;
-        addPart(hd, cylGeo, matBun, 0.21, 0.86, 0.21, 0, 0.1, 0, Math.PI / 2, 0, 0);
-        addPart(hd, sphereGeo, matBun, 0.21, 0.21, 0.2, 0, 0.1, 0.43);
-        addPart(hd, sphereGeo, matBun, 0.21, 0.21, 0.2, 0, 0.1, -0.43);
-        addPart(hd, cylGeo, matSausage, 0.11, 0.96, 0.11, 0, 0.195, 0, Math.PI / 2, 0, 0);
-        addPart(hd, sphereGeo, matSausage, 0.11, 0.11, 0.1, 0, 0.195, 0.48);
-        addPart(hd, sphereGeo, matSausage, 0.11, 0.11, 0.1, 0, 0.195, -0.48);
-        for (let mz = -0.27; mz <= 0.28; mz += 0.27) {
-          addPart(hd, boxGeo, matMustard, 0.045, 0.025, 0.2, 0, 0.255, mz, 0, mz === 0 ? 0.5 : -0.5, 0);
+        // Two soft bun halves with rounded ends
+        for (const bz of [-0.055, 0.055]) {
+          addPart(hd, cylGeo, matBun, 0.11, 0.42, 0.11, 0, 0.085, bz, Math.PI / 2, 0, 0);
+          addPart(hd, sphereGeo, matBun, 0.11, 0.11, 0.1, 0, 0.085, bz + 0.21);
+          addPart(hd, sphereGeo, matBun, 0.11, 0.11, 0.1, 0, 0.085, bz - 0.21);
         }
+        // Shorter sausage peeking out of both ends of the bun
+        addPart(hd, cylGeo, matSausage, 0.095, 0.46, 0.095, 0, 0.145, 0, Math.PI / 2, 0, 0);
+        addPart(hd, sphereGeo, matSausage, 0.095, 0.095, 0.09, 0, 0.145, 0.23);
+        addPart(hd, sphereGeo, matSausage, 0.095, 0.095, 0.09, 0, 0.145, -0.23);
+        // Mustard zigzag and a line of ketchup
+        for (let mi = 0; mi < 5; mi++) {
+          addPart(hd, boxGeo, matMustard, 0.035, 0.022, 0.085, 0, 0.192, -0.12 + mi * 0.06, 0, mi % 2 === 0 ? 0.6 : -0.6, 0);
+        }
+        addPart(hd, boxGeo, martMat('ketchup', 0xdc2626, { roughness: 0.45 }), 0.03, 0.02, 0.3, 0.03, 0.19, 0);
         g.add(hd);
       };
       const buildPizza = (g: THREE.Object3D, x: number, y: number, z: number, r: number) => {
@@ -4868,6 +4933,7 @@ export function createChunk(
             for (let pi = 0; pi < 6; pi++) {
               const iz = -2.7 + pi * 1.08;
               const ix = sideX * 0.55;
+              const faceRy = sideX * Math.PI / 2;
               const c = cols[(pi + tier) % cols.length];
               const acc = [0xfef08a, 0xffffff, 0x0f172a][(pi + tier) % 3];
               if (label === 'AUTO') {
@@ -4877,16 +4943,27 @@ export function createChunk(
                 } else {
                   buildBottle(g, ix, shelfY + 0.03, iz, c, 0x0f172a, 0xfacc15);
                 }
-              } else if (label === 'SNACKS' && tier === 1 && (pi === 1 || pi === 4)) {
-                // Open donut trays with glazed donuts
+              } else if (label === 'CHIPS') {
+                if (sideX === -1) buildChipBag(g, ix, shelfY + 0.03, iz, faceRy, (pi + tier) % 3);
+                else buildPretzelBag(g, ix, shelfY + 0.03, iz, faceRy, (pi + tier) % 2);
+              } else if (sideX === -1 && tier === 1 && pi === 1) {
+                // Open donut tray with glazed donuts
                 addPart(g, boxGeo, matMartSlate, 0.5, 0.04, 0.94, sideX * 0.54, shelfY + 0.055, iz);
                 for (let di = 0; di < 6; di++) {
                   buildDonut(g, sideX * 0.54 + (di % 2 === 0 ? -0.11 : 0.11), shelfY + 0.075, iz + (Math.floor(di / 2) - 1) * 0.3, [0xf472b6, 0x78350f, 0xfef3c7][Math.floor(di / 2)]);
                 }
+              } else if (sideX === -1 && tier === 1 && pi === 4) {
+                // Two candy bars right by the candy pickup spot
+                buildBar(g, ix, shelfY + 0.035, iz - 0.19, c, acc, faceRy);
+                buildBar(g, ix, shelfY + 0.035, iz + 0.19, candyCols[(pi + 1) % 6], candyAccents[(pi + 1) % 6], faceRy);
+              } else if (label === 'SNACKS' && sideX === 1 && pi === 1) {
+                buildJerkyPouch(g, ix, shelfY + 0.03, iz, faceRy);
+              } else if (label === 'SNACKS' && sideX === 1 && pi === 4) {
+                buildTrailMixPouch(g, ix, shelfY + 0.03, iz, faceRy);
               } else if (tier === 1) {
-                buildBar(g, ix, shelfY + 0.035, iz, c, acc, sideX * Math.PI / 2);
+                buildBar(g, ix, shelfY + 0.035, iz, c, acc, faceRy);
               } else {
-                buildBag(g, ix, shelfY + 0.035, iz, c, acc, sideX * Math.PI / 2);
+                buildChipBag(g, ix, shelfY + 0.03, iz, faceRy, (pi + tier) % 3);
               }
             }
           }
@@ -4964,6 +5041,7 @@ export function createChunk(
       parent.add(atm);
       const atmGrp = new THREE.Group();
       atmGrp.position.set(17.2, floorY, -7.4);
+      atmGrp.rotation.y = Math.PI;
       parent.add(atmGrp);
       addPart(atmGrp, boxGeo, martMat('atmFace', 0x1e3a8a, { roughness: 0.5 }), 0.9, 1.78, 0.08, 0, 0.98, 0.42);
       addPart(atmGrp, boxGeo, martMat('atmBezel', 0x0f172a, { roughness: 0.45 }), 0.76, 0.6, 0.08, 0, 1.42, 0.46);
@@ -4982,7 +5060,7 @@ export function createChunk(
       addPart(atmGrp, boxGeo, martMat('atmSlot', 0x0f172a, { roughness: 0.5 }), 0.52, 0.08, 0.05, -0.05, 0.64, 0.46);
       addPart(atmGrp, boxGeo, martMat('atmCash', 0x22c55e, { roughness: 0.65 }), 0.42, 0.03, 0.02, -0.05, 0.655, 0.49);
       addPart(atmGrp, boxGeo, martMat('atmReceipt', 0xf8fafc, { roughness: 0.7 }), 0.16, 0.12, 0.02, 0.32, 0.56, 0.47);
-      addShopSignBoard('ATM', '#1d4ed8', '#ffffff', '#93c5fd', 0.9, 0.46, 17.2, floorY + 2.25, -7.4);
+      addShopSignBoard('ATM', '#1d4ed8', '#ffffff', '#93c5fd', 0.9, 0.46, 17.2, floorY + 2.25, -7.55, Math.PI);
 
       // Stack of red shopping baskets with rims, side handle slots & arched handles
       const matBasketRed = martMat('basketRed', 0xb91c1c, { roughness: 0.6 });
