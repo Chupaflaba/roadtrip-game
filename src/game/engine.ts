@@ -39,7 +39,7 @@ import {
 import { resetRagdoll, startRagdoll, updateRagdoll } from './ragdoll';
 import { CITY_NAME } from './types';
 import { buildPlayerCar, buildPoliceCar, buildTrafficMesh } from './vehicles';
-import { createChunk, disposeChunkGroup } from './worldBuilder';
+import { createChunk, disposeChunkGroup, prewarmCitySigns } from './worldBuilder';
 import {
   BLOCK_SIZE,
   CITY_BORDER_BASE_GZ,
@@ -1463,9 +1463,12 @@ export function mountRoadTripEngine(
   // Old chunk groups wait here and get freed a little at a time on later frames
   const pendingChunkDisposals: THREE.Group[] = [];
   const CHUNK_DISPOSE_BUDGET_MS = 3;
+  // Heavy chunk parts (for example Quick Mart interiors) wait here for the next frame
+  const deferredBuilds: (() => void)[] = [];
   const worldCtx = {
     assets,
     sharedMats,
+    deferredBuilds,
     swayingTrees,
     seatedBenchNpcs,
     citySignalMeshes,
@@ -1482,6 +1485,8 @@ export function mountRoadTripEngine(
     suburbEvents,
     resolvedEventIds,
   };
+  // Pre-create reusable city sign textures/materials so the first gas station or shop block loads fast
+  prewarmCitySigns(maxAnisotropy, sharedMats);
   const residentWorldPos = new THREE.Vector3();
 
   // Push a circle (x, z, radius r) out of every solid prop box near it.
@@ -3383,6 +3388,7 @@ export function mountRoadTripEngine(
   }
 
   function applyCheckpointReset(targetBiome: Biome) {
+    deferredBuilds.length = 0;
     for (const rec of chunks.values()) {
       scene.remove(rec.group);
       pendingChunkDisposals.push(rec.group);
@@ -3555,6 +3561,13 @@ export function mountRoadTripEngine(
           pb.mesh.visible = false;
         }
       }
+    }
+
+    // Finish a deferred heavy sub-build first, then skip new chunk building for this frame
+    if (deferredBuilds.length > 0) {
+      const job = deferredBuilds.shift();
+      if (job) job();
+      return;
     }
 
     // Build the nearest missing chunk: at most one new chunk per frame
@@ -6782,6 +6795,7 @@ export function mountRoadTripEngine(
       audio.dispose();
       cancelAnimationFrame(frameId);
       clearTimeout(timerId);
+      deferredBuilds.length = 0;
       ro.disconnect();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);

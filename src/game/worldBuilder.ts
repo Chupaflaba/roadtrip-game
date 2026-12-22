@@ -79,10 +79,232 @@ function sharedStdMat(
 }
 const signFaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
 const streetSignMatCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Build (or reuse) the framed text face material for a shop/station sign board. */
+function getShopSignFaceMat(
+  label: string,
+  bgHex: string,
+  fgHex: string,
+  borderHex: string,
+  w: number,
+  h: number,
+  maxAnisotropy: number,
+  sharedMats?: Set<THREE.Material>,
+): THREE.MeshStandardMaterial {
+  const cacheKey = `${label}|${bgHex}|${fgHex}|${borderHex}|${w}|${h}|${maxAnisotropy}`;
+  let faceMat = signFaceMatCache.get(cacheKey);
+  if (!faceMat) {
+    const tex = createRectSignTexture(
+      w,
+      h,
+      (c, cw, ch) => {
+        c.fillStyle = bgHex;
+        c.fillRect(0, 0, cw, ch);
+        const minSide = Math.min(cw, ch);
+        const strokeW = Math.max(4, Math.round(minSide * 0.08));
+        c.strokeStyle = borderHex;
+        c.lineWidth = strokeW;
+        const inset = Math.round(strokeW * 0.75);
+        c.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+        c.fillStyle = fgHex;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        const lines = label.split('\n');
+        const padX = Math.max(16, inset * 2 + 12);
+        const maxTextW = Math.max(32, cw - padX * 2);
+        const maxLineH = (ch - inset * 2 - 10) / lines.length;
+        let fontSize = Math.floor(maxLineH * (lines.length === 1 ? 0.68 : 0.76));
+        fontSize = Math.max(16, fontSize);
+        c.font = `bold ${fontSize}px sans-serif`;
+        let widest = 0;
+        for (const line of lines) {
+          const mw = c.measureText(line).width;
+          if (mw > widest) widest = mw;
+        }
+        if (widest > maxTextW && widest > 0) {
+          fontSize = Math.max(14, Math.floor((fontSize * maxTextW) / widest));
+          c.font = `bold ${fontSize}px sans-serif`;
+        }
+        if (lines.length === 1) {
+          c.fillText(lines[0], cw / 2, ch / 2 + 1);
+        } else {
+          const lineStep = fontSize * 1.12;
+          const startY = ch / 2 - ((lines.length - 1) * lineStep) / 2;
+          for (let li = 0; li < lines.length; li++) {
+            c.fillText(lines[li], cw / 2, startY + li * lineStep);
+          }
+        }
+      },
+      maxAnisotropy,
+    );
+    tex.userData.shared = true;
+    faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: new THREE.Color(bgHex),
+      emissiveIntensity: 0.25,
+      roughness: 0.5,
+    });
+    faceMat.userData.shared = true;
+    signFaceMatCache.set(cacheKey, faceMat);
+    sharedMats?.add(faceMat);
+  }
+  return faceMat;
+}
+
+/** Build (or reuse) the green street-name blade material. */
+function getStreetSignMat(
+  label: string,
+  maxAnisotropy: number,
+  sharedMats?: Set<THREE.Material>,
+): THREE.MeshStandardMaterial {
+  const cacheKey = `street|${label}|${maxAnisotropy}`;
+  let mat = streetSignMatCache.get(cacheKey);
+  if (!mat) {
+    const tex = createRectSignTexture(
+      1.75,
+      0.36,
+      (c, cw, ch) => {
+        c.fillStyle = '#14532d';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#f8fafc';
+        c.lineWidth = Math.max(5, Math.round(ch * 0.07));
+        c.strokeRect(8, 8, cw - 16, ch - 16);
+        c.fillStyle = '#f8fafc';
+        let fontSize = Math.round(ch * 0.56);
+        c.font = `bold ${fontSize}px sans-serif`;
+        const maxW = cw - 36;
+        const m = c.measureText(label);
+        if (m.width > maxW && m.width > 0) {
+          fontSize = Math.max(18, Math.floor((fontSize * maxW) / m.width));
+          c.font = `bold ${fontSize}px sans-serif`;
+        }
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(label, cw / 2, ch / 2 + 2);
+      },
+      maxAnisotropy,
+    );
+    tex.userData.shared = true;
+    mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+    mat.userData.shared = true;
+    streetSignMatCache.set(cacheKey, mat);
+    sharedMats?.add(mat);
+  }
+  return mat;
+}
+
+type CitySignSpec = readonly [label: string, bgHex: string, fgHex: string, borderHex: string, w: number, h: number];
+// Sign boards that city blocks (gas station, shops, hospital, cafe, border arch) can create.
+const CITY_SIGN_PREWARM: readonly CitySignSpec[] = [
+  ["FUEL\n24 HRS", "#b91c1c", "#fef08a", "#facc15", 3.8, 3],
+  ["REG $3.49\nDSL $3.69", "#0f172a", "#4ade80", "#22c55e", 3.6, 2.2],
+  ["QUICK\nMART", "#15803d", "#fef08a", "#22c55e", 3.4, 1.4],
+  ["CEDAR HOLLOW FUEL", "#b91c1c", "#fff7ed", "#facc15", 13, 1.35],
+  ["GAS · DIESEL · MART", "#0f172a", "#fef08a", "#22c55e", 11, 1.15],
+  ["FUEL\nEXPRESS", "#b91c1c", "#fff7ed", "#facc15", 6.2, 1.25],
+  ["1", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["2", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["3", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["4", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["5", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["6", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["7", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["8", "#1d4ed8", "#ffffff", "#93c5fd", 0.92, 0.92],
+  ["QUICK MART", "#15803d", "#fef08a", "#22c55e", 12.2, 2.1],
+  ["OPEN 24 HRS", "#0f172a", "#4ade80", "#22c55e", 4.2, 1.05],
+  ["FRESH COFFEE", "#78350f", "#fef3c7", "#f59e0b", 4.4, 1.05],
+  ["AUTOMATIC\nENTRANCE", "#0f172a", "#fef08a", "#22c55e", 3.8, 0.75],
+  ["ICE", "#0369a1", "#ffffff", "#7dd3fc", 1.5, 0.68],
+  ["PROPANE", "#f59e0b", "#0f172a", "#fef08a", 1.7, 0.5],
+  ["AIR", "#1d4ed8", "#ffffff", "#93c5fd", 0.7, 0.45],
+  ["CHECKOUT", "#15803d", "#fef08a", "#22c55e", 3.4, 0.8],
+  ["ICE COLD DRINKS", "#0369a1", "#e0f2fe", "#38bdf8", 9.2, 0.95],
+  ["WATER $1", "#0c4a6e", "#f0f9ff", "#38bdf8", 1.65, 0.34],
+  ["SODA $2", "#0c4a6e", "#f0f9ff", "#38bdf8", 1.65, 0.34],
+  ["ENERGY $3", "#0c4a6e", "#f0f9ff", "#38bdf8", 1.65, 0.34],
+  ["MILK $3", "#0c4a6e", "#f0f9ff", "#38bdf8", 1.65, 0.34],
+  ["TEA $2", "#0c4a6e", "#f0f9ff", "#38bdf8", 1.65, 0.34],
+  ["RESTROOMS", "#1e293b", "#f8fafc", "#94a3b8", 2.4, 0.62],
+  ["COFFEE", "#7c2d12", "#fef3c7", "#f59e0b", 0.95, 0.28],
+  ["SLUSH", "#7c2d12", "#fef3c7", "#f59e0b", 0.95, 0.28],
+  ["HOT DOG", "#7c2d12", "#fef3c7", "#f59e0b", 0.95, 0.28],
+  ["PIZZA", "#7c2d12", "#fef3c7", "#f59e0b", 0.95, 0.28],
+  ["BURRITO", "#7c2d12", "#fef3c7", "#f59e0b", 0.95, 0.28],
+  ["COFFEE · HOT FOOD", "#78350f", "#fef3c7", "#f59e0b", 6.4, 0.85],
+  ["SNACKS", "#1e293b", "#fef08a", "#22c55e", 2.4, 0.68],
+  ["CHIPS", "#1e293b", "#fef08a", "#22c55e", 2.4, 0.68],
+  ["AUTO", "#1e293b", "#fef08a", "#22c55e", 2.4, 0.68],
+  ["ICE CREAM", "#0369a1", "#e0f2fe", "#7dd3fc", 1.8, 0.48],
+  ["CANDY · DONUTS", "#7c2d12", "#fef3c7", "#facc15", 1.55, 0.34],
+  ["CHIPS · PRETZELS", "#1e3a8a", "#fef08a", "#60a5fa", 1.65, 0.34],
+  ["ATM", "#1d4ed8", "#ffffff", "#93c5fd", 0.9, 0.46],
+  ["BASKETS", "#b91c1c", "#ffffff", "#fca5a5", 1.05, 0.28],
+  ["CITY HOSPITAL", "#0f172a", "#f8fafc", "#ef4444", 7.6, 1.3],
+  ["CITY BANK", "#1e293b", "#fbbf24", "#f59e0b", 9.5, 1.6],
+  ["SUNRISE\nBAKERY", "#b45309", "#fef9c3", "#f59e0b", 9.92, 1.85],
+  ["SUNRISE\nBAKERY", "#b45309", "#fef9c3", "#f59e0b", 2.3, 1.15],
+  ["PAINT\n& TOOLS", "#6b4f3a", "#e7d9c4", "#8a6a4f", 4.6, 2.3],
+  ["BEAN &\nBREW CAFE", "#14532d", "#dcfce7", "#4ade80", 9.92, 1.85],
+  ["BEAN &\nBREW CAFE", "#14532d", "#dcfce7", "#4ade80", 2.3, 1.15],
+  ["PIXEL\nARCADE", "#701a75", "#38bdf8", "#f43f5e", 9.92, 1.85],
+  ["PIXEL\nARCADE", "#701a75", "#38bdf8", "#f43f5e", 2.3, 1.15],
+  ["ACE\nHARDWARE", "#991b1b", "#ffffff", "#facc15", 9.92, 1.85],
+  ["ACE\nHARDWARE", "#991b1b", "#ffffff", "#facc15", 2.3, 1.15],
+  ["FRESH\nMARKET", "#166534", "#fef08a", "#4ade80", 9.92, 1.85],
+  ["FRESH\nMARKET", "#166534", "#fef08a", "#4ade80", 2.3, 1.15],
+  ["SODA\n5¢", "#6b4f3a", "#e7d9c4", "#8a6a4f", 4.6, 2.3],
+  ["CHAPTER\nBOOKS", "#1e3a8a", "#fef3c7", "#60a5fa", 9.92, 1.85],
+  ["CHAPTER\nBOOKS", "#1e3a8a", "#fef3c7", "#60a5fa", 2.3, 1.15],
+  ["CLASSIC\nBARBER", "#0f172a", "#f8fafc", "#ef4444", 9.92, 1.85],
+  ["CLASSIC\nBARBER", "#0f172a", "#f8fafc", "#ef4444", 2.3, 1.15],
+  ["VINYL &\nMUSIC", "#581c87", "#fde047", "#e879f9", 9.92, 1.85],
+  ["VINYL &\nMUSIC", "#581c87", "#fde047", "#e879f9", 2.3, 1.15],
+  ["OLD MILL\nFLOUR", "#6b4f3a", "#e7d9c4", "#8a6a4f", 4.6, 2.3],
+  ["CITY\nPRINT CO", "#6b4f3a", "#e7d9c4", "#8a6a4f", 4.6, 2.3],
+  ["FRESH\nBREAD", "#6b4f3a", "#e7d9c4", "#8a6a4f", 4.6, 2.3],
+  ["PARK & GO\nCAFE", "#78350f", "#fef3c7", "#f59e0b", 6.8, 1.7],
+  ["P", "#1d4ed8", "#ffffff", "#93c5fd", 1.9, 1.9],
+  ["WELCOME TO\nCEDAR HOLLOW", "#0284c7", "#fef08a", "#38bdf8", 8.5, 3.8],
+];
+const STREET_SIGN_PREWARM: readonly string[] = [
+  'MAPLE ST',
+  'BIRCH DR',
+  'OAK AVE',
+  'WILLOW CT',
+  'PINE LN',
+  'ASPEN ST',
+];
+
+/** Pre-create the reusable city sign textures up front so the first gas station or shop block does not hitch. */
+export function prewarmCitySigns(maxAnisotropy: number, sharedMats?: Set<THREE.Material>): void {
+  for (const [label, bgHex, fgHex, borderHex, w, h] of CITY_SIGN_PREWARM) {
+    getShopSignFaceMat(label, bgHex, fgHex, borderHex, w, h, maxAnisotropy, sharedMats);
+  }
+  for (const label of STREET_SIGN_PREWARM) {
+    getStreetSignMat(label, maxAnisotropy, sharedMats);
+  }
+}
+const tintedBatchMatCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Shared white material with exact roughness/metalness for color-batched InstancedMeshes. */
+function getTintedBatchMat(
+  roughness: number,
+  metalness: number,
+  sharedMats?: Set<THREE.Material>,
+): THREE.MeshStandardMaterial {
+  const key = `${roughness.toFixed(3)}:${metalness.toFixed(3)}`;
+  let m = tintedBatchMatCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness, metalness });
+    m.userData.shared = true;
+    tintedBatchMatCache.set(key, m);
+    sharedMats?.add(m);
+  }
+  return m;
+}
 
 export interface WorldBuilderContext {
   assets: SharedAssets;
   sharedMats?: Set<THREE.Material>;
+  deferredBuilds?: (() => void)[];
   swayingTrees: SwayingTree[];
   seatedBenchNpcs: SeatedBenchNpc[];
   citySignalMeshes: TrafficSignalRecord[];
@@ -1213,44 +1435,8 @@ export function createChunk(
     post.position.set(x, 1.55, z);
     post.userData.solid = { halfW: 0.24, halfD: 0.24, walkThru: true };
     parent.add(post);
-    const makeStreetMat = (label: string) => {
-      const cacheKey = `street|${label}|${maxAnisotropy}`;
-      let mat = streetSignMatCache.get(cacheKey);
-      if (!mat) {
-        const tex = createRectSignTexture(
-          1.75,
-          0.36,
-          (c, cw, ch) => {
-            c.fillStyle = '#14532d';
-            c.fillRect(0, 0, cw, ch);
-            c.strokeStyle = '#f8fafc';
-            c.lineWidth = Math.max(5, Math.round(ch * 0.07));
-            c.strokeRect(8, 8, cw - 16, ch - 16);
-            c.fillStyle = '#f8fafc';
-            let fontSize = Math.round(ch * 0.56);
-            c.font = `bold ${fontSize}px sans-serif`;
-            const maxW = cw - 36;
-            const m = c.measureText(label);
-            if (m.width > maxW && m.width > 0) {
-              fontSize = Math.max(18, Math.floor((fontSize * maxW) / m.width));
-              c.font = `bold ${fontSize}px sans-serif`;
-            }
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText(label, cw / 2, ch / 2 + 2);
-          },
-          maxAnisotropy,
-        );
-        tex.userData.shared = true;
-        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
-        mat.userData.shared = true;
-        streetSignMatCache.set(cacheKey, mat);
-        ctx.sharedMats?.add(mat);
-      }
-      return mat;
-    };
-    const nsMat = makeStreetMat(nsName);
-    const ewMat = makeStreetMat(ewName);
+    const nsMat = getStreetSignMat(nsName, maxAnisotropy, ctx.sharedMats);
+    const ewMat = getStreetSignMat(ewName, maxAnisotropy, ctx.sharedMats);
     const blade1 = new THREE.Mesh(boxGeo, nsMat);
     blade1.scale.set(1.75, 0.36, 0.06);
     blade1.position.set(x, 3.05, z);
@@ -2791,63 +2977,7 @@ export function createChunk(
       z: number,
       rotY = 0,
     ) => {
-      const cacheKey = `${label}|${bgHex}|${fgHex}|${borderHex}|${w}|${h}|${maxAnisotropy}`;
-      let faceMat = signFaceMatCache.get(cacheKey);
-      if (!faceMat) {
-        const tex = createRectSignTexture(
-          w,
-          h,
-          (c, cw, ch) => {
-            c.fillStyle = bgHex;
-            c.fillRect(0, 0, cw, ch);
-            const minSide = Math.min(cw, ch);
-            const strokeW = Math.max(4, Math.round(minSide * 0.08));
-            c.strokeStyle = borderHex;
-            c.lineWidth = strokeW;
-            const inset = Math.round(strokeW * 0.75);
-            c.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
-            c.fillStyle = fgHex;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            const lines = label.split('\n');
-            const padX = Math.max(16, inset * 2 + 12);
-            const maxTextW = Math.max(32, cw - padX * 2);
-            const maxLineH = (ch - inset * 2 - 10) / lines.length;
-            let fontSize = Math.floor(maxLineH * (lines.length === 1 ? 0.68 : 0.76));
-            fontSize = Math.max(16, fontSize);
-            c.font = `bold ${fontSize}px sans-serif`;
-            let widest = 0;
-            for (const line of lines) {
-              const mw = c.measureText(line).width;
-              if (mw > widest) widest = mw;
-            }
-            if (widest > maxTextW && widest > 0) {
-              fontSize = Math.max(14, Math.floor((fontSize * maxTextW) / widest));
-              c.font = `bold ${fontSize}px sans-serif`;
-            }
-            if (lines.length === 1) {
-              c.fillText(lines[0], cw / 2, ch / 2 + 1);
-            } else {
-              const lineStep = fontSize * 1.12;
-              const startY = ch / 2 - ((lines.length - 1) * lineStep) / 2;
-              for (let li = 0; li < lines.length; li++) {
-                c.fillText(lines[li], cw / 2, startY + li * lineStep);
-              }
-            }
-          },
-          maxAnisotropy,
-        );
-        tex.userData.shared = true;
-        faceMat = new THREE.MeshStandardMaterial({
-          map: tex,
-          emissive: new THREE.Color(bgHex),
-          emissiveIntensity: 0.25,
-          roughness: 0.5,
-        });
-        faceMat.userData.shared = true;
-        signFaceMatCache.set(cacheKey, faceMat);
-        ctx.sharedMats?.add(faceMat);
-      }
+      const faceMat = getShopSignFaceMat(label, bgHex, fgHex, borderHex, w, h, maxAnisotropy, ctx.sharedMats);
       const board = new THREE.Mesh(signBoardGeo, [matSignBack, faceMat]);
       board.matrixAutoUpdate = false;
       board.scale.set(w, h, 0.28);
@@ -4358,6 +4488,7 @@ export function createChunk(
       }
 
       // ---- Detailed Quick Mart interior models ----
+      const buildMartInterior = (parent: THREE.Group) => {
       const martMat = (
         key: string,
         color: number,
@@ -5134,6 +5265,23 @@ export function createChunk(
         });
       }
 
+      };
+      const martInteriorGroup = new THREE.Group();
+      parent.add(martInteriorGroup);
+      const finishMartInterior = () => {
+        if (ctx.deferredBuilds && !parent.parent) return;
+        buildMartInterior(martInteriorGroup);
+        collectSolidColliders(martInteriorGroup, colliders);
+        parent.remove(martInteriorGroup);
+        batchChunkStaticMeshes(martInteriorGroup, new Set<THREE.Object3D>(), assets, ctx.sharedMats);
+        martInteriorGroup.matrixAutoUpdate = true;
+        parent.add(martInteriorGroup);
+      };
+      if (ctx.deferredBuilds) {
+        ctx.deferredBuilds.push(finishMartInterior);
+      } else {
+        finishMartInterior();
+      }
       // Browsing customers kept well clear of checkout register, doorway, and shelf pickup spots!
       addStaticPerson(14.8, -14.2, -Math.PI / 2, 6, false, floorY, 'wait');
       addStaticPerson(14.4, -19.8, Math.PI, 4, false, floorY, 'phone');
@@ -7131,6 +7279,14 @@ function batchChunkStaticMeshes(
     THREE.BufferGeometry,
     { matrix: THREE.Matrix4; color: THREE.Color }[]
   >();
+  const tintedBuckets = new Map<
+    string,
+    {
+      geo: THREE.BufferGeometry;
+      mat: THREE.MeshStandardMaterial;
+      items: { matrix: THREE.Matrix4; color: THREE.Color }[];
+    }
+  >();
   const exactBuckets = new Map<
     string,
     { geo: THREE.BufferGeometry; mat: THREE.Material; meshes: THREE.Mesh[]; matrices: THREE.Matrix4[] }
@@ -7178,19 +7334,37 @@ function batchChunkStaticMeshes(
           !m.polygonOffset &&
           m.opacity >= 0.99 &&
           m.side === THREE.FrontSide &&
-          m.metalness < 0.05 &&
-          m.roughness >= 0.65 &&
+          !m.vertexColors &&
+          !m.wireframe &&
           m.emissive.r === 0 &&
           m.emissive.g === 0 &&
           m.emissive.b === 0;
 
         if (canColorBatch) {
-          let list = colorBuckets.get(g);
-          if (!list) {
-            list = [];
-            colorBuckets.set(g, list);
+          const matrix = node.matrixWorld.clone();
+          const color = m.color.clone();
+          if (m.metalness < 0.05 && m.roughness >= 0.65) {
+            // Matte props keep the established matte batch material
+            let list = colorBuckets.get(g);
+            if (!list) {
+              list = [];
+              colorBuckets.set(g, list);
+            }
+            list.push({ matrix, color });
+          } else {
+            // Other smooth/metallic props share a batch material with the same roughness/metalness
+            const bKey = `${getGeoId(g)}:${m.roughness.toFixed(3)}:${m.metalness.toFixed(3)}`;
+            let bucket = tintedBuckets.get(bKey);
+            if (!bucket) {
+              bucket = {
+                geo: g,
+                mat: getTintedBatchMat(m.roughness, m.metalness, sharedMats),
+                items: [],
+              };
+              tintedBuckets.set(bKey, bucket);
+            }
+            bucket.items.push({ matrix, color });
           }
-          list.push({ matrix: node.matrixWorld.clone(), color: m.color.clone() });
           meshesToRemove.push(node);
           replacedMats.add(m);
         } else {
@@ -7238,6 +7412,19 @@ function batchChunkStaticMeshes(
     for (let i = 0; i < items.length; i++) {
       im.setMatrixAt(i, items[i].matrix);
       im.setColorAt(i, items[i].color);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.matrixAutoUpdate = false;
+    group.add(im);
+  }
+
+  for (const b of tintedBuckets.values()) {
+    const im = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
+    for (let i = 0; i < b.items.length; i++) {
+      im.setMatrixAt(i, b.items[i].matrix);
+      im.setColorAt(i, b.items[i].color);
     }
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
