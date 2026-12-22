@@ -1,0 +1,19 @@
+name: apply-patch
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          cat patch_chunks/p* | base64 -d | xz -d > /tmp/changes.patch
+          git apply /tmp/changes.patch
+          git add src/game/worldBuilder.ts src/game/shopInteriors.ts src/game/shopRooms.ts
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Apply: curve sidewalk fix, detailed shop foods, six new shop interiors'
+          git push
