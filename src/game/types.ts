@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
 
+export const CITY_NAME = 'Cedar Hollow';
+
 export type Biome = 'suburbs' | 'city';
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog';

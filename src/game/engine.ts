@@ -36,6 +36,7 @@ import {
   type WorldInteractable,
 } from './types';
 import { resetRagdoll, startRagdoll, updateRagdoll } from './ragdoll';
+import { CITY_NAME } from './types';
 import { buildPlayerCar, buildPoliceCar, buildTrafficMesh } from './vehicles';
 import { createChunk, disposeChunkGroup } from './worldBuilder';
 import {
@@ -2677,7 +2678,7 @@ export function mountRoadTripEngine(
       return;
     }
 
-    // Downtown Small City cruising: pick a real connected intersection ahead
+            // Downtown city cruising: pick a real connected intersection ahead
     let goalNodeGx = snapNodeIdx(sim.goalX);
     let goalNodeGz = snapNodeIdx(sim.goalZ);
     if (!keepDestination || Math.hypot(sim.goalX - startX, sim.goalZ - startZ) < BLOCK_SIZE * 1.5) {
@@ -4142,7 +4143,7 @@ export function mountRoadTripEngine(
           Math.abs(((ped.x + BLOCK_SIZE / 2 + BLOCK_SIZE * 100) % BLOCK_SIZE) - swCenterDist) < 1.2 &&
           Math.abs(((ped.z + BLOCK_SIZE / 2 + BLOCK_SIZE * 100) % BLOCK_SIZE) - swCenterDist) < 1.2;
 
-        // At Small City signalized intersections, stop for Don't Walk or cross cleanly on Walk
+        // At city signalized intersections, stop for Don't Walk or cross cleanly on Walk
         let startedCrossAction = false;
         if (
           sim.biome === 'city' &&
@@ -5543,7 +5544,7 @@ export function mountRoadTripEngine(
       } else if (sim.waypoints.length === 1) {
         const rawFt = Math.hypot(sim.waypoints[0].x - focusX, sim.waypoints[0].z - focusZ) * 3.28084;
         distFt = Math.max(0, Math.round(rawFt / 50) * 50);
-        turnLabel = sim.routingToGas ? 'Arrive at Gas' : sim.biome === 'suburbs' ? 'Enter Small City' : 'Continue';
+        turnLabel = sim.routingToGas ? 'Arrive at Gas' : sim.biome === 'suburbs' ? `Enter ${CITY_NAME}` : 'Continue';
       }
 
       let nearbyEv: SuburbEventRecord | null = null;

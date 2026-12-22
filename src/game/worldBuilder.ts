@@ -27,6 +27,7 @@ import {
   type WorldInteractable,
 } from './types';
 import { buildTrafficMesh } from './vehicles';
+import { CITY_NAME } from './types';
 import {
   BLOCK_SIZE,
   LOT_HALF,
@@ -3715,7 +3716,7 @@ export function createChunk(
       bbPole.position.set(16, 3.8, 15);
       bbPole.userData.solid = { halfW: 0.42, halfD: 0.42 };
       parent.add(bbPole);
-      addShopSignBoard('WELCOME TO\nSMALL CITY', '#0284c7', '#fef08a', '#38bdf8', 8.5, 3.8, 16, 7.2, 15, -0.35);
+      addShopSignBoard(`WELCOME TO\n${CITY_NAME.toUpperCase()}`, '#0284c7', '#fef08a', '#38bdf8', 8.5, 3.8, 16, 7.2, 15, -0.35);
       // Wide stone steps up to the columns (low enough to walk up)
       for (const [sw, st, sy, sz] of [
         [15.6, 0.16, 0.23, 9.35],
@@ -4016,7 +4017,7 @@ export function createChunk(
       canopyGoldTrim.scale.set(37.75, 0.1, 18.15);
       canopyGoldTrim.position.set(0, canopyY - 0.44, 10.5);
       parent.add(canopyGoldTrim);
-      addShopSignBoard('SMALL CITY FUEL', '#b91c1c', '#fff7ed', '#facc15', 13, 1.35, 0, canopyY - 0.12, 19.6);
+      addShopSignBoard(`${CITY_NAME.toUpperCase()} FUEL`, '#b91c1c', '#fff7ed', '#facc15', 13, 1.35, 0, canopyY - 0.12, 19.6);
       addShopSignBoard('GAS · DIESEL · MART', '#0f172a', '#fef08a', '#22c55e', 11, 1.15, 0, canopyY - 0.12, 1.4, Math.PI);
       addShopSignBoard('FUEL\nEXPRESS', '#b91c1c', '#fff7ed', '#facc15', 6.2, 1.25, 18.92, canopyY - 0.12, 10.5, Math.PI / 2);
       addShopSignBoard('FUEL\nEXPRESS', '#b91c1c', '#fff7ed', '#facc15', 6.2, 1.25, -18.92, canopyY - 0.12, 10.5, -Math.PI / 2);
@@ -6267,7 +6268,7 @@ export function createChunk(
             c.font = `bold ${Math.round(ch * 0.36)}px sans-serif`;
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.fillText('SMALL CITY', cw / 2, ch * 0.38);
+            c.fillText(CITY_NAME.toUpperCase(), cw / 2, ch * 0.38);
             c.font = `bold ${Math.round(ch * 0.22)}px sans-serif`;
             c.fillStyle = '#fde68a';
             c.fillText('CITY LIMITS', cw / 2, ch * 0.72);
@@ -6290,7 +6291,7 @@ export function createChunk(
             c.fillText('SUBURBS', cw / 2, ch * 0.38);
             c.font = `bold ${Math.round(ch * 0.22)}px sans-serif`;
             c.fillStyle = '#bae6fd';
-            c.fillText('LEAVING CITY', cw / 2, ch * 0.72);
+            c.fillText(`LEAVING ${CITY_NAME.toUpperCase()}`, cw / 2, ch * 0.72);
           },
           maxAnisotropy,
         );

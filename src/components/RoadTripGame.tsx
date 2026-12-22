@@ -22,6 +22,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { type RoadTripController, mountRoadTripEngine } from '../game/engine';
+import { CITY_NAME } from '../game/types';
 import type { Biome, HudState, TimeOfDay, Weather } from '../game/types';
 import { Minimap } from './Minimap';
 
@@ -293,9 +294,9 @@ export function RoadTripGame() {
             <div className="px-3 py-1.5 rounded-lg bg-slate-950/88 border border-slate-700/80 text-slate-100 flex flex-col gap-1 shadow-lg">
               <span className="text-xs font-medium tabular-nums whitespace-nowrap">
                 {hudState.biome === 'city'
-                  ? 'Small City · Downtown'
+                  ? `${CITY_NAME} · Downtown`
                   : hudState.distToCityMiles < 0.05
-                    ? 'Entering Small City…'
+                    ? `Entering ${CITY_NAME}…`
                     : `Suburbs · City in ${hudState.distToCityMiles.toFixed(2)} mi`}
               </span>
               <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
@@ -789,7 +790,7 @@ export function RoadTripGame() {
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    Small City
+                    {CITY_NAME}
                   </button>
                 </div>
               </div>
