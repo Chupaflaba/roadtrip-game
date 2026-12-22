@@ -1,0 +1,27 @@
+name: Apply pending patch
+
+on:
+  push:
+    paths:
+      - 'changes.patch'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Apply patch and push
+        run: |
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git apply --whitespace=nowarn changes.patch
+          git add src
+          git commit -m "Raise the Cedar Hollow entrance arch sign above the beam"
+          git push origin main
