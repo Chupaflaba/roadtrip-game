@@ -27,6 +27,15 @@ import {
   type WorldInteractable,
 } from './types';
 import { buildTrafficMesh } from './vehicles';
+import {
+  addHollowAwning,
+  buildHollowShell,
+  buildShopInterior,
+  type HollowInfo,
+  type ShopKind,
+  type ShopSpec,
+  type ShopWorld,
+} from './shopInteriors';
 import { CITY_NAME } from './types';
 import {
   BLOCK_SIZE,
@@ -5393,22 +5402,72 @@ export function createChunk(
             (blockHash(gx + si * 7, gz + si * 3, 733) > 0.6 ? 1 : 0),
         );
         const bH = s.h + extraFloors * 3.6;
-        const bldg = new THREE.Mesh(boxGeo, s.mat);
-        bldg.scale.set(s.w, bH, s.d);
-        bldg.position.set(s.x, bH / 2 + 0.15, s.z);
-        parent.add(bldg);
-        // Roof cornice and stone base band
+        // SUNRISE BAKERY and BEAN & BREW CAFE get walk-in interiors
+        const hollowKind: ShopKind | null =
+          s.name === 'SUNRISE\nBAKERY' ? 'bakery' : s.name === 'BEAN &\nBREW CAFE' ? 'cafe' : null;
+        const shopWorld: ShopWorld = {
+          parent,
+          colliders,
+          cx,
+          cz,
+          sharedMats: ctx.sharedMats,
+          boxGeo,
+          cylGeo,
+          sphereGeo,
+          matPole,
+          matWood,
+          matStone,
+          matWallWhite,
+          matBrickBrown,
+          matNeonGold,
+        };
+        let hollowInfo: HollowInfo | null = null;
+        if (hollowKind) {
+          hollowInfo = buildHollowShell(shopWorld, s as ShopSpec, bH, hollowKind);
+        } else {
+          const bldg = new THREE.Mesh(boxGeo, s.mat);
+          bldg.scale.set(s.w, bH, s.d);
+          bldg.position.set(s.x, bH / 2 + 0.15, s.z);
+          parent.add(bldg);
+          const baseTrim = new THREE.Mesh(boxGeo, matStone);
+          baseTrim.scale.set(s.w + 0.25, 0.6, s.d + 0.25);
+          baseTrim.position.set(s.x, 0.45, s.z);
+          parent.add(baseTrim);
+        }
+        // Roof cornice
         const cornice = new THREE.Mesh(boxGeo, matRoofTrim);
         cornice.scale.set(s.w + 0.5, 0.5, s.d + 0.5);
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
-        const baseTrim = new THREE.Mesh(boxGeo, matStone);
-        baseTrim.scale.set(s.w + 0.25, 0.6, s.d + 0.25);
-        baseTrim.position.set(s.x, 0.45, s.z);
-        parent.add(baseTrim);
         const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.25 : s.z - s.d / 2 - 0.25;
         addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
-        addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
+        if (hollowInfo && hollowKind) {
+          addHollowAwning(shopWorld, s as ShopSpec);
+          const interiorGroup = buildShopInterior(shopWorld, hollowKind, s as ShopSpec, hollowInfo);
+          parent.add(interiorGroup);
+          const finishShopInterior = () => {
+            if (ctx.deferredBuilds && !parent.parent) return;
+            collectSolidColliders(interiorGroup, colliders);
+            parent.remove(interiorGroup);
+            batchChunkStaticMeshes(interiorGroup, new Set<THREE.Object3D>(), assets, ctx.sharedMats);
+            interiorGroup.matrixAutoUpdate = true;
+            parent.add(interiorGroup);
+          };
+          if (ctx.deferredBuilds) {
+            ctx.deferredBuilds.push(finishShopInterior);
+          } else {
+            finishShopInterior();
+          }
+          // Browsing customers inside (clear of door path, counter and tables)
+          if (hollowKind === 'bakery') {
+            addStaticPerson(s.x + 1.8, s.z + 1.8, 2.6, 2, false, 0.25, 'wait');
+          } else {
+            addStaticPerson(s.x + 0.6, s.z - 2.2, 2.4, 4, false, 0.25, 'wait');
+            addStaticPerson(s.x - 3.4, s.z - 4.5, 0, 3, false, 0.25, 'wait');
+          }
+        } else {
+          addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
+        }
         // Small hanging sign that sticks out so you can read the shop down the street
         const hangSide = si % 2 === 0 ? 1 : -1;
         const hangX = s.x + hangSide * (s.w / 2 - 1.0);
@@ -5470,12 +5529,14 @@ export function createChunk(
             Math.floor(blockHash(gx, gz, 761) * 7),
           );
         }
-        colliders.push({
-          minX: cx + s.x - s.w / 2 - 0.4,
-          maxX: cx + s.x + s.w / 2 + 0.4,
-          minZ: cz + s.z - s.d / 2 - 0.4,
-          maxZ: cz + s.z + s.d / 2 + 0.4,
-        });
+        if (!hollowInfo) {
+          colliders.push({
+            minX: cx + s.x - s.w / 2 - 0.4,
+            maxX: cx + s.x + s.w / 2 + 0.4,
+            minZ: cz + s.z - s.d / 2 - 0.4,
+            maxZ: cz + s.z + s.d / 2 + 0.4,
+          });
+        }
       });
       const breadCart = new THREE.Mesh(boxGeo, matWood);
       breadCart.scale.set(2.4, 0.95, 1.2);
@@ -5590,22 +5651,72 @@ export function createChunk(
             (blockHash(gx + si * 7, gz + si * 3, 733) > 0.6 ? 1 : 0),
         );
         const bH = s.h + extraFloors * 3.6;
-        const bldg = new THREE.Mesh(boxGeo, s.mat);
-        bldg.scale.set(s.w, bH, s.d);
-        bldg.position.set(s.x, bH / 2 + 0.15, s.z);
-        parent.add(bldg);
-        // Roof cornice and stone base band
+        // SUNRISE BAKERY and BEAN & BREW CAFE get walk-in interiors
+        const hollowKind: ShopKind | null =
+          s.name === 'SUNRISE\nBAKERY' ? 'bakery' : s.name === 'BEAN &\nBREW CAFE' ? 'cafe' : null;
+        const shopWorld: ShopWorld = {
+          parent,
+          colliders,
+          cx,
+          cz,
+          sharedMats: ctx.sharedMats,
+          boxGeo,
+          cylGeo,
+          sphereGeo,
+          matPole,
+          matWood,
+          matStone,
+          matWallWhite,
+          matBrickBrown,
+          matNeonGold,
+        };
+        let hollowInfo: HollowInfo | null = null;
+        if (hollowKind) {
+          hollowInfo = buildHollowShell(shopWorld, s as ShopSpec, bH, hollowKind);
+        } else {
+          const bldg = new THREE.Mesh(boxGeo, s.mat);
+          bldg.scale.set(s.w, bH, s.d);
+          bldg.position.set(s.x, bH / 2 + 0.15, s.z);
+          parent.add(bldg);
+          const baseTrim = new THREE.Mesh(boxGeo, matStone);
+          baseTrim.scale.set(s.w + 0.25, 0.6, s.d + 0.25);
+          baseTrim.position.set(s.x, 0.45, s.z);
+          parent.add(baseTrim);
+        }
+        // Roof cornice
         const cornice = new THREE.Mesh(boxGeo, matRoofTrim);
         cornice.scale.set(s.w + 0.5, 0.5, s.d + 0.5);
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
-        const baseTrim = new THREE.Mesh(boxGeo, matStone);
-        baseTrim.scale.set(s.w + 0.25, 0.6, s.d + 0.25);
-        baseTrim.position.set(s.x, 0.45, s.z);
-        parent.add(baseTrim);
         const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.25 : s.z - s.d / 2 - 0.25;
         addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
-        addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
+        if (hollowInfo && hollowKind) {
+          addHollowAwning(shopWorld, s as ShopSpec);
+          const interiorGroup = buildShopInterior(shopWorld, hollowKind, s as ShopSpec, hollowInfo);
+          parent.add(interiorGroup);
+          const finishShopInterior = () => {
+            if (ctx.deferredBuilds && !parent.parent) return;
+            collectSolidColliders(interiorGroup, colliders);
+            parent.remove(interiorGroup);
+            batchChunkStaticMeshes(interiorGroup, new Set<THREE.Object3D>(), assets, ctx.sharedMats);
+            interiorGroup.matrixAutoUpdate = true;
+            parent.add(interiorGroup);
+          };
+          if (ctx.deferredBuilds) {
+            ctx.deferredBuilds.push(finishShopInterior);
+          } else {
+            finishShopInterior();
+          }
+          // Browsing customers inside (clear of door path, counter and tables)
+          if (hollowKind === 'bakery') {
+            addStaticPerson(s.x + 1.8, s.z + 1.8, 2.6, 2, false, 0.25, 'wait');
+          } else {
+            addStaticPerson(s.x + 0.6, s.z - 2.2, 2.4, 4, false, 0.25, 'wait');
+            addStaticPerson(s.x - 3.4, s.z - 4.5, 0, 3, false, 0.25, 'wait');
+          }
+        } else {
+          addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
+        }
         // Small hanging sign that sticks out so you can read the shop down the street
         const hangSide = si % 2 === 0 ? 1 : -1;
         const hangX = s.x + hangSide * (s.w / 2 - 1.0);
@@ -5667,12 +5778,14 @@ export function createChunk(
             Math.floor(blockHash(gx, gz, 761) * 7),
           );
         }
-        colliders.push({
-          minX: cx + s.x - s.w / 2 - 0.4,
-          maxX: cx + s.x + s.w / 2 + 0.4,
-          minZ: cz + s.z - s.d / 2 - 0.4,
-          maxZ: cz + s.z + s.d / 2 + 0.4,
-        });
+        if (!hollowInfo) {
+          colliders.push({
+            minX: cx + s.x - s.w / 2 - 0.4,
+            maxX: cx + s.x + s.w / 2 + 0.4,
+            minZ: cz + s.z - s.d / 2 - 0.4,
+            maxZ: cz + s.z + s.d / 2 + 0.4,
+          });
+        }
       });
       const crateColors = [14427686, 16347926, 1483594, 15381256];
       crateColors.forEach((col, idx) => {

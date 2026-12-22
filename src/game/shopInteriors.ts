@@ -1,0 +1,646 @@
+import * as THREE from 'three';
+import type { ColliderBox } from './types';
+
+export type ShopKind = 'bakery' | 'cafe';
+
+export interface ShopSpec {
+  name: string;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  mat: THREE.Material;
+  awn1: number;
+  awn2: number;
+  facingSouth: boolean;
+}
+
+export interface ShopWorld {
+  parent: THREE.Group;
+  colliders: ColliderBox[];
+  cx: number;
+  cz: number;
+  sharedMats?: Set<THREE.Material>;
+  boxGeo: THREE.BufferGeometry;
+  cylGeo: THREE.BufferGeometry;
+  sphereGeo: THREE.BufferGeometry;
+  matPole: THREE.Material;
+  matWood: THREE.Material;
+  matStone: THREE.Material;
+  matWallWhite: THREE.Material;
+  matBrickBrown: THREE.Material;
+  matNeonGold: THREE.Material;
+}
+
+export interface HollowInfo {
+  xL: number;
+  xR: number;
+  zFront: number;
+  zBack: number;
+  inward: number;
+  out: number;
+  zMid: number;
+  t: number;
+  doorX: number;
+  doorW: number;
+  doorH: number;
+  winL: number;
+  winR: number;
+  winBot: number;
+  winTop: number;
+}
+
+const F = 0.24; // interior floor top
+const T = 0.32; // wall thickness
+const WALL_TOP = F + 3.6; // wall top / ceiling underside
+
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
+function sharedMat(
+  world: ShopWorld,
+  key: string,
+  params: THREE.MeshStandardMaterialParameters,
+): THREE.MeshStandardMaterial {
+  let m = matCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial(params);
+    m.userData.shared = true;
+    matCache.set(key, m);
+    world.sharedMats?.add(m);
+  }
+  return m;
+}
+const shopMat = (world: ShopWorld, key: string, color: number, opts?: THREE.MeshStandardMaterialParameters) =>
+  sharedMat(world, `shopInt:${key}:${color}`, { color, roughness: 0.8, ...opts });
+
+const glassMat = (world: ShopWorld) =>
+  sharedMat(world, 'shopHollow:glass', {
+    color: 0xbfe3f5,
+    roughness: 0.08,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+const ledMat = (world: ShopWorld) =>
+  sharedMat(world, 'shopHollow:led', {
+    color: 0xfff7db,
+    emissive: 0xffe6a0,
+    emissiveIntensity: 0.8,
+    roughness: 0.5,
+  });
+const creamWallMat = (world: ShopWorld) =>
+  sharedMat(world, 'shopHollow:cream', { color: 0xf3e8d2, roughness: 0.92 });
+const doorMatMat = (world: ShopWorld) =>
+  sharedMat(world, 'shopHollow:doormat', { color: 0x334155, roughness: 0.95 });
+const hollowFloorMat = (world: ShopWorld, kind: ShopKind, part: 'A' | 'B') => {
+  const color = kind === 'bakery' ? (part === 'A' ? 0xf3ead8 : 0xd8b98a) : part === 'A' ? 0xe9dcc8 : 0x8a5a3c;
+  return sharedMat(world, `shopFloor:${kind}:${part}`, { color, roughness: part === 'A' ? 0.6 : 0.55 });
+};
+
+function addPart(
+  target: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  sx: number,
+  sy: number,
+  sz: number,
+  x: number,
+  y: number,
+  z: number,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  solid?: { halfW: number; halfD: number; top?: number },
+) {
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.set(sx, sy, sz);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  if (solid) m.userData.solid = solid;
+  target.add(m);
+  return m;
+}
+
+/** Builds the hollow ground-floor shell (walls, clear storefront window, doorway, floor, ceiling) and replaces the old solid box. */
+export function buildHollowShell(world: ShopWorld, s: ShopSpec, bH: number, kind: ShopKind): HollowInfo {
+  const { parent, colliders, cx, cz, boxGeo } = world;
+  const xL = s.x - s.w / 2;
+  const xR = s.x + s.w / 2;
+  const zFront = s.facingSouth ? s.z + s.d / 2 : s.z - s.d / 2;
+  const zBack = s.facingSouth ? s.z - s.d / 2 : s.z + s.d / 2;
+  const inward = s.facingSouth ? -1 : 1;
+  const out = -inward;
+  const zMid = (zFront + zBack) / 2;
+  const wallBottom = 0.15;
+  const wallH = WALL_TOP - wallBottom;
+  const wallMidY = (wallBottom + WALL_TOP) / 2;
+  const doorX = s.x + s.w * 0.28;
+  const doorW = 1.9;
+  const doorH = 2.65;
+  const doorL = doorX - doorW / 2;
+  const doorR = doorX + doorW / 2;
+  const winL = xL + 0.55;
+  const winR = doorX - 1.35;
+  const winBot = F + 0.8;
+  const winTop = F + 2.85;
+  const zFW = zFront + inward * (T / 2);
+  const wallMat = s.mat;
+
+  const addW = (
+    mat: THREE.Material,
+    sx: number,
+    sy: number,
+    sz: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => addPart(parent, boxGeo, mat, sx, sy, sz, x, y, z);
+
+  // Back and side walls
+  addW(wallMat, s.w, wallH, T, s.x, wallMidY, zBack - inward * (T / 2));
+  addW(wallMat, T, wallH, s.d, xL + T / 2, wallMidY, zMid);
+  addW(wallMat, T, wallH, s.d, xR - T / 2, wallMidY, zMid);
+  // Front wall around the big clear window and doorway
+  addW(wallMat, winL - xL, wallH, T, (xL + winL) / 2, wallMidY, zFW);
+  const underH = winBot - wallBottom;
+  addW(wallMat, winR - winL, underH, T, (winL + winR) / 2, wallBottom + underH / 2, zFW);
+  const aboveH = WALL_TOP - winTop;
+  addW(wallMat, winR - winL, aboveH, T, (winL + winR) / 2, winTop + aboveH / 2, zFW);
+  addW(wallMat, doorL - winR, wallH, T, (winR + doorL) / 2, wallMidY, zFW);
+  addW(wallMat, xR - doorR, wallH, T, (doorR + xR) / 2, wallMidY, zFW);
+  const doorTopY = F + doorH;
+  const headH = WALL_TOP - doorTopY;
+  addW(wallMat, doorR - doorL, headH, T, doorX, doorTopY + headH / 2, zFW);
+
+  // Clear storefront glass + frame
+  addPart(parent, boxGeo, glassMat(world), winR - winL, winTop - winBot, 0.06, (winL + winR) / 2, (winBot + winTop) / 2, zFW);
+  addW(world.matPole, winR - winL + 0.2, 0.1, 0.2, (winL + winR) / 2, winTop + 0.03, zFW);
+  addW(world.matPole, winR - winL + 0.2, 0.1, 0.2, (winL + winR) / 2, winBot - 0.03, zFW);
+  for (const mx of [winL - 0.02, winR + 0.02, winL + (winR - winL) / 3, winL + ((winR - winL) * 2) / 3]) {
+    addW(world.matPole, 0.1, winTop - winBot + 0.12, 0.2, mx, (winBot + winTop) / 2, zFW);
+  }
+  // Door frame posts and header
+  addW(world.matPole, 0.12, doorH + 0.12, 0.22, doorL - 0.06, F + doorH / 2 + 0.02, zFW);
+  addW(world.matPole, 0.12, doorH + 0.12, 0.22, doorR + 0.06, F + doorH / 2 + 0.02, zFW);
+  addW(world.matPole, doorW + 0.24, 0.12, 0.22, doorX, F + doorH + 0.06, zFW);
+
+  // Stone base trim as perimeter strips (not a solid slab) so the doorway stays open
+  const trimH = 0.6;
+  const trimT = 0.26;
+  const trimY = 0.45;
+  addW(world.matStone, trimT, trimH, s.d + trimT, xL, trimY, zMid);
+  addW(world.matStone, trimT, trimH, s.d + trimT, xR, trimY, zMid);
+  addW(world.matStone, s.w + trimT, trimH, trimT, s.x, trimY, zBack);
+  const fl0 = xL - trimT / 2;
+  const fl1 = doorL - 0.08;
+  addW(world.matStone, fl1 - fl0, trimH, trimT, (fl0 + fl1) / 2, trimY, zFront);
+  const fr0 = doorR + 0.08;
+  const fr1 = xR + trimT / 2;
+  addW(world.matStone, fr1 - fr0, trimH, trimT, (fr0 + fr1) / 2, trimY, zFront);
+
+  // Threshold and mats
+  addW(world.matStone, doorW, 0.06, T + 0.1, doorX, 0.205, zFront + inward * 0.05);
+  addPart(parent, boxGeo, world.matBrickBrown, 1.6, 0.05, 0.9, doorX, 0.23, zFront + out * 0.75);
+  addPart(parent, boxGeo, doorMatMat(world), doorW * 0.92, 0.02, 0.9, doorX, F + 0.018, zFront + inward * 0.75);
+
+  // Floor slab (checker tiles are added later in the interior group)
+  addPart(parent, boxGeo, hollowFloorMat(world, kind, 'A'), s.w - 2 * T + 0.04, 0.12, s.d - 2 * T + 0.04, s.x, F - 0.066, zMid);
+  // Ceiling slab
+  addPart(parent, boxGeo, world.matWallWhite, s.w - 2 * T + 0.04, 0.18, s.d - 2 * T + 0.04, s.x, WALL_TOP + 0.09, zMid);
+  // Upper building mass above the shop
+  const upperBottom = WALL_TOP + 0.18;
+  const upperTop = 0.15 + bH;
+  addPart(parent, boxGeo, s.mat, s.w, upperTop - upperBottom, s.d, s.x, (upperBottom + upperTop) / 2, s.z);
+
+  // Warm interior wall linings on back and sides
+  const linH = WALL_TOP - F - 0.04;
+  const linY = F + linH / 2;
+  addPart(parent, boxGeo, creamWallMat(world), s.w - 2 * T - 0.08, linH, 0.04, s.x, linY, zBack - inward * (T + 0.02));
+  addPart(parent, boxGeo, creamWallMat(world), 0.04, linH, s.d - 2 * T - 0.08, xL + T + 0.02, linY, zMid);
+  addPart(parent, boxGeo, creamWallMat(world), 0.04, linH, s.d - 2 * T - 0.08, xR - T - 0.02, linY, zMid);
+
+  // Hollow wall colliders (doorway stays open)
+  const pushCol = (x0: number, x1: number, z0: number, z1: number) =>
+    colliders.push({
+      minX: cx + Math.min(x0, x1),
+      maxX: cx + Math.max(x0, x1),
+      minZ: cz + Math.min(z0, z1),
+      maxZ: cz + Math.max(z0, z1),
+    });
+  pushCol(xL, xR, zBack, zBack - inward * T);
+  pushCol(xL, xL + T, zBack, zFront);
+  pushCol(xR - T, xR, zBack, zFront);
+  pushCol(xL, doorL, zFront, zFront + inward * T);
+  pushCol(doorR, xR, zFront, zFront + inward * T);
+
+  return { xL, xR, zFront, zBack, inward, out, zMid, t: T, doorX, doorW, doorH, winL, winR, winBot, winTop };
+}
+
+/** The striped awning that sits over the storefront (same look as the other shops). */
+export function addHollowAwning(world: ShopWorld, s: ShopSpec): void {
+  const frontZb = s.facingSouth ? s.z + s.d / 2 : s.z - s.d / 2;
+  const outDir = s.facingSouth ? 1 : -1;
+  const stripeCount = 6;
+  const stripeW = (s.w * 0.86) / stripeCount;
+  for (let st = 0; st < stripeCount; st++) {
+    const col = st % 2 === 0 ? s.awn1 : s.awn2;
+    const mat = sharedMat(world, `shopAwn:${col}`, { color: col, roughness: 0.85 });
+    addPart(
+      world.parent,
+      world.boxGeo,
+      mat,
+      stripeW,
+      0.35,
+      1.65,
+      s.x - (s.w * 0.86) / 2 + stripeW * (st + 0.5),
+      3.15,
+      frontZb + outDir * 0.8,
+      outDir * 0.22,
+    );
+  }
+}
+
+function addShopTiles(g: THREE.Group, world: ShopWorld, s: ShopSpec, h: HollowInfo, matB: THREE.Material, tileSize: number): void {
+  const cols = Math.floor((s.w - 2 * h.t - 0.2) / tileSize);
+  const rows = Math.floor((s.d - 2 * h.t - 0.2) / tileSize);
+  const sx0 = s.x - ((cols - 1) * tileSize) / 2;
+  const sz0 = h.zMid - ((rows - 1) * tileSize) / 2;
+  for (let ix = 0; ix < cols; ix++) {
+    for (let iz = 0; iz < rows; iz++) {
+      if ((ix + iz) % 2 === 0) continue;
+      addPart(g, world.boxGeo, matB, tileSize, 0.012, tileSize, sx0 + ix * tileSize, F, sz0 + iz * tileSize);
+    }
+  }
+}
+
+function addBistroSet(
+  g: THREE.Group,
+  world: ShopWorld,
+  tx: number,
+  tz: number,
+  topMat: THREE.Material,
+  seatMat: THREE.Material,
+): void {
+  addPart(g, world.cylGeo, topMat, 0.8, 0.06, 0.8, tx, F + 0.76, tz, 0, 0, 0, { halfW: 0.72, halfD: 0.72 });
+  addPart(g, world.cylGeo, world.matPole, 0.08, 0.72, 0.08, tx, F + 0.36, tz);
+  addPart(g, world.cylGeo, world.matPole, 0.5, 0.05, 0.5, tx, F + 0.03, tz);
+  for (const czOff of [-0.95, 0.95]) {
+    addPart(g, world.boxGeo, seatMat, 0.46, 0.07, 0.46, tx, F + 0.47, tz + czOff);
+    addPart(g, world.boxGeo, seatMat, 0.46, 0.5, 0.06, tx, F + 0.72, tz + czOff + (czOff < 0 ? -0.2 : 0.2));
+    addPart(g, world.boxGeo, world.matPole, 0.06, 0.45, 0.06, tx - 0.17, F + 0.23, tz + czOff);
+    addPart(g, world.boxGeo, world.matPole, 0.06, 0.45, 0.06, tx + 0.17, F + 0.23, tz + czOff);
+  }
+}
+
+function addPendant(
+  g: THREE.Group,
+  world: ShopWorld,
+  x: number,
+  z: number,
+  shadeMat: THREE.Material,
+): void {
+  const drop = 0.95;
+  addPart(g, world.boxGeo, world.matPole, 0.035, drop, 0.035, x, WALL_TOP - drop / 2, z);
+  addPart(g, world.cylGeo, shadeMat, 0.34, 0.2, 0.34, x, WALL_TOP - drop - 0.08, z);
+  addPart(g, world.sphereGeo, ledMat(world), 0.2, 0.2, 0.2, x, WALL_TOP - drop - 0.2, z);
+}
+
+function addCeilingLeds(g: THREE.Group, world: ShopWorld, s: ShopSpec, h: HollowInfo): void {
+  const zPos = [h.zMid - s.d * 0.26, h.zMid + s.d * 0.06, h.zMid + s.d * 0.3];
+  for (const z of zPos) {
+    addPart(g, world.boxGeo, ledMat(world), s.w * 0.42, 0.07, 0.5, s.x - s.w * 0.18, WALL_TOP - 0.045, z);
+    addPart(g, world.boxGeo, ledMat(world), s.w * 0.2, 0.07, 0.5, s.x + s.w * 0.24, WALL_TOP - 0.045, z);
+  }
+}
+
+function buildBakeryRoom(world: ShopWorld, s: ShopSpec, h: HollowInfo): THREE.Group {
+  const g = new THREE.Group();
+  const { boxGeo, cylGeo, sphereGeo, matPole } = world;
+  const bx = s.x;
+  const bz = s.z;
+  addShopTiles(g, world, s, h, hollowFloorMat(world, 'bakery', 'B'), 2.1);
+  addCeilingLeds(g, world, s, h);
+  const P = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    sx: number, sy: number, sz: number,
+    x: number, y: number, z: number,
+    rx = 0, ry = 0, rz = 0,
+    solid?: { halfW: number; halfD: number; top?: number },
+  ) => addPart(g, geo, mat, sx, sy, sz, x, y, z, rx, ry, rz, solid);
+
+  const wood = shopMat(world, 'wood', 0x8a5a2b, { roughness: 0.78 });
+  const woodDark = shopMat(world, 'woodDark', 0x5b3a1e, { roughness: 0.82 });
+  const crust = shopMat(world, 'crust', 0xc98a45, { roughness: 0.85 });
+  const crustLight = shopMat(world, 'crustLight', 0xe0b077, { roughness: 0.85 });
+  const cream = shopMat(world, 'cream', 0xfff6e5, { roughness: 0.72 });
+  const choc = shopMat(world, 'choc', 0x5b3620, { roughness: 0.7 });
+  const berry = shopMat(world, 'berry', 0xd84a5f, { roughness: 0.6 });
+  const ovenMat = shopMat(world, 'oven', 0x8a4a34, { roughness: 0.9 });
+  const ovenGlow = shopMat(world, 'ovenGlow', 0xff9a3c, { roughness: 0.4, emissive: 0xff7a1a, emissiveIntensity: 0.85 });
+  const metal = shopMat(world, 'metal', 0xc0c8d0, { roughness: 0.32, metalness: 0.6 });
+  const dark = shopMat(world, 'dark', 0x1f2937, { roughness: 0.5 });
+  const screenGlow = shopMat(world, 'screen', 0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 0.6, roughness: 0.4 });
+  const shade = shopMat(world, 'shade', 0x3b2a22, { roughness: 0.6 });
+  const chalk = shopMat(world, 'chalk', 0x27321f, { roughness: 0.9 });
+
+  // Main service counter along the back with register, cake stand, bread basket and croissant tray
+  const counterZ = bz - 2.8;
+  const topY = F + 0.99;
+  P(boxGeo, wood, 8.2, 0.9, 0.92, bx - 2.2, F + 0.45, counterZ, 0, 0, 0, { halfW: 4.2, halfD: 0.56 });
+  P(boxGeo, cream, 8.5, 0.09, 1.02, bx - 2.2, F + 0.945, counterZ);
+  for (let i = 0; i < 7; i++) {
+    P(boxGeo, woodDark, 0.1, 0.62, 0.05, bx - 6.0 + i * 1.25, F + 0.42, counterZ + 0.48);
+  }
+  // Register
+  P(boxGeo, dark, 0.52, 0.34, 0.42, bx + 1.0, topY + 0.17, counterZ - 0.12);
+  P(boxGeo, dark, 0.44, 0.3, 0.06, bx + 1.0, topY + 0.45, counterZ - 0.2, -0.25);
+  P(boxGeo, screenGlow, 0.36, 0.22, 0.03, bx + 1.0, topY + 0.43, counterZ - 0.14, -0.25);
+  // Cake stand
+  P(cylGeo, cream, 0.56, 0.04, 0.56, bx - 0.6, topY + 0.02, counterZ);
+  P(cylGeo, crustLight, 0.4, 0.3, 0.4, bx - 0.6, topY + 0.19, counterZ);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    P(sphereGeo, berry, 0.12, 0.12, 0.12, bx - 0.6 + Math.cos(a) * 0.27, topY + 0.37, counterZ + Math.sin(a) * 0.27);
+  }
+  // Bread basket
+  P(boxGeo, woodDark, 1.15, 0.24, 0.72, bx - 2.6, topY + 0.12, counterZ);
+  let loafIdx = 0;
+  for (const ox of [-0.34, 0, 0.34]) {
+    for (const oz of [-0.15, 0.15]) {
+      P(sphereGeo, loafIdx % 2 === 0 ? crust : crustLight, 0.4, 0.25, 0.3, bx - 2.6 + ox, topY + 0.3, counterZ + oz, 0, loafIdx * 0.35 - 0.4);
+      loafIdx++;
+    }
+  }
+  // Croissant tray
+  P(boxGeo, metal, 1.5, 0.05, 0.78, bx - 4.4, topY + 0.025, counterZ);
+  for (const ox of [-0.45, 0, 0.45]) {
+    for (const oz of [-0.18, 0.18]) {
+      P(sphereGeo, crustLight, 0.26, 0.15, 0.17, bx - 4.4 + ox, topY + 0.1, counterZ + oz, 0, ox * 1.3);
+    }
+  }
+
+  // Brick oven against the back wall
+  const ox0 = bx - 5.6;
+  const oz0 = h.zBack + 0.9;
+  P(boxGeo, ovenMat, 2.4, 2.1, 0.95, ox0, F + 1.05, oz0, 0, 0, 0, { halfW: 1.25, halfD: 0.52 });
+  P(boxGeo, dark, 1.9, 1.45, 0.06, ox0, F + 1.1, oz0 + 0.5);
+  P(boxGeo, ovenGlow, 1.25, 0.8, 0.04, ox0, F + 1.15, oz0 + 0.545);
+  P(boxGeo, matPole, 1.6, 0.07, 0.07, ox0, F + 1.72, oz0 + 0.55);
+  for (const kx of [-0.6, 0, 0.6]) {
+    P(cylGeo, metal, 0.09, 0.05, 0.09, ox0 + kx, F + 1.95, oz0 + 0.55, Math.PI / 2);
+  }
+  P(boxGeo, metal, 0.45, 1.45, 0.45, ox0, 3.06, oz0 - 0.1);
+
+  // Bread rack along the left wall
+  const rackX = h.xL + h.t + 0.26;
+  const rackZ = bz - 0.2;
+  for (const pz of [-2.35, -0.8, 0.8, 2.35]) {
+    P(boxGeo, woodDark, 0.09, 2.1, 0.09, rackX, F + 1.05, rackZ + pz);
+  }
+  for (let si = 0; si < 3; si++) {
+    const sy = F + 0.55 + si * 0.65;
+    P(
+      boxGeo, wood, 0.5, 0.07, 4.8, rackX, sy, rackZ,
+      0, 0, 0,
+      si === 0 ? { halfW: 0.26, halfD: 2.4, top: 3 } : undefined,
+    );
+    for (let k = 0; k < 8; k++) {
+      P(
+        sphereGeo, (k + si) % 2 === 0 ? crust : crustLight,
+        0.36, 0.24, 0.42,
+        rackX + 0.02, sy + 0.16, rackZ - 2.1 + k * 0.6,
+        0, k * 0.5 + si - 0.5,
+      );
+    }
+  }
+
+  // Glass pastry display case inside the big storefront window
+  const caseX = bx - 2.2;
+  const caseZ = h.zFront + h.inward * 1.05;
+  P(boxGeo, wood, 6.2, 0.76, 0.92, caseX, F + 0.38, caseZ, 0, 0, 0, { halfW: 3.16, halfD: 0.52 });
+  P(boxGeo, glassMat(world), 6.1, 0.62, 0.88, caseX, F + 1.075, caseZ);
+  const pastryMats = [crust, choc, berry, cream, crustLight];
+  for (const tx of [-2.05, 0, 2.05]) {
+    P(boxGeo, cream, 1.8, 0.05, 0.7, caseX + tx, F + 0.785, caseZ);
+  }
+  for (let i = 0; i < 7; i++) {
+    const col = pastryMats[i % pastryMats.length];
+    P(sphereGeo, col, 0.34, 0.2, 0.3, caseX - 2.64 + i * 0.88, F + 0.88, caseZ, 0, i * 0.4);
+  }
+
+  // Two small bistro tables on the right side, clear of the door path
+  addBistroSet(g, world, bx + 6.4, bz + 3.4, wood, woodDark);
+  addBistroSet(g, world, bx + 6.4, bz - 0.6, wood, woodDark);
+
+  // Menu board on the back wall
+  const boardX = bx - 2.2;
+  const boardZ = h.zBack + h.t + 0.045;
+  P(boxGeo, chalk, 4.8, 1.05, 0.05, boardX, 3.08, boardZ);
+  P(boxGeo, woodDark, 4.96, 0.08, 0.09, boardX, 3.63, boardZ + 0.01);
+  P(boxGeo, woodDark, 4.96, 0.08, 0.09, boardX, 2.53, boardZ + 0.01);
+  const lines: [number, number][] = [
+    [3.32, 3.4],
+    [3.15, 2.6],
+    [2.98, 3.0],
+    [2.81, 1.9],
+  ];
+  const boardLeft = boardX - 2.4;
+  for (const [ly, lw] of lines) {
+    P(boxGeo, cream, lw, 0.07, 0.02, boardLeft + 0.45 + lw / 2, ly, boardZ + 0.04);
+  }
+
+  // Pendant lights
+  addPendant(g, world, bx - 4.2, counterZ, shade);
+  addPendant(g, world, bx - 0.4, counterZ, shade);
+  addPendant(g, world, bx + 6.4, bz + 3.4, shade);
+  addPendant(g, world, bx + 6.4, bz - 0.6, shade);
+  void matPole;
+  return g;
+}
+
+function buildCafeRoom(world: ShopWorld, s: ShopSpec, h: HollowInfo): THREE.Group {
+  const g = new THREE.Group();
+  const { boxGeo, cylGeo, sphereGeo, matPole } = world;
+  const bx = s.x;
+  const bz = s.z;
+  addShopTiles(g, world, s, h, hollowFloorMat(world, 'cafe', 'B'), 2.1);
+  addCeilingLeds(g, world, s, h);
+  const P = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    sx: number, sy: number, sz: number,
+    x: number, y: number, z: number,
+    rx = 0, ry = 0, rz = 0,
+    solid?: { halfW: number; halfD: number; top?: number },
+  ) => addPart(g, geo, mat, sx, sy, sz, x, y, z, rx, ry, rz, solid);
+
+  const wood = shopMat(world, 'wood', 0x6b4226, { roughness: 0.78 });
+  const woodDark = shopMat(world, 'woodDark', 0x3f2a1c, { roughness: 0.82 });
+  const cream = shopMat(world, 'cream', 0xfff6e5, { roughness: 0.72 });
+  const metal = shopMat(world, 'metal', 0xc0c8d0, { roughness: 0.32, metalness: 0.6 });
+  const dark = shopMat(world, 'dark', 0x1f2937, { roughness: 0.5 });
+  const crust = shopMat(world, 'crust', 0xc98a45, { roughness: 0.85 });
+  const choc = shopMat(world, 'choc', 0x5b3620, { roughness: 0.7 });
+  const berry = shopMat(world, 'berry', 0xd84a5f, { roughness: 0.6 });
+  const cup = shopMat(world, 'cup', 0xf8fafc, { roughness: 0.55 });
+  const coffee = shopMat(world, 'coffee', 0x4a2c1a, { roughness: 0.7 });
+  const bagMat = [
+    shopMat(world, 'bagBrown', 0x7a5230, { roughness: 0.88 }),
+    shopMat(world, 'bagCream', 0xe8d6b3, { roughness: 0.88 }),
+    shopMat(world, 'bagGreen', 0x3f6b4a, { roughness: 0.88 }),
+    shopMat(world, 'bagRed', 0x9b3a2f, { roughness: 0.88 }),
+  ];
+  const plantGreen = shopMat(world, 'plant', 0x3f8f4a, { roughness: 0.9 });
+  const pot = shopMat(world, 'pot', 0x9a5b3c, { roughness: 0.85 });
+  const leather = shopMat(world, 'leather', 0x3b2a22, { roughness: 0.7 });
+  const screenGlow = shopMat(world, 'screen', 0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 0.6, roughness: 0.4 });
+  const shade = shopMat(world, 'shade', 0x2b2320, { roughness: 0.6 });
+  const chalk = shopMat(world, 'chalk', 0x1f2a24, { roughness: 0.9 });
+
+  // Long coffee counter along the back
+  const counterCX = bx - 2.6;
+  const counterZ = bz - 3.1;
+  const topY = F + 1.05;
+  P(boxGeo, woodDark, 7.8, 0.96, 0.96, counterCX, F + 0.48, counterZ, 0, 0, 0, { halfW: 4.0, halfD: 0.56 });
+  P(boxGeo, cream, 8.0, 0.09, 1.04, counterCX, F + 1.005, counterZ);
+  for (let i = 0; i < 5; i++) {
+    P(boxGeo, wood, 1.25, 0.62, 0.04, counterCX - 2.9 + i * 1.45, F + 0.42, counterZ + 0.49);
+  }
+  // Espresso machine
+  const ex = counterCX - 2.0;
+  P(boxGeo, metal, 1.55, 0.72, 0.68, ex, topY + 0.36, counterZ - 0.06);
+  P(boxGeo, dark, 1.6, 0.06, 0.72, ex, topY + 0.75, counterZ - 0.06);
+  P(boxGeo, dark, 1.35, 0.18, 0.05, ex, topY + 0.45, counterZ + 0.295);
+  for (const gx of [-0.36, 0.36]) {
+    P(cylGeo, dark, 0.16, 0.14, 0.16, ex + gx, topY + 0.27, counterZ + 0.31);
+    P(boxGeo, dark, 0.08, 0.08, 0.32, ex + gx, topY + 0.2, counterZ + 0.46);
+  }
+  P(boxGeo, metal, 1.4, 0.05, 0.3, ex, topY + 0.03, counterZ + 0.34);
+  P(boxGeo, metal, 0.05, 0.5, 0.05, ex + 0.72, topY + 0.42, counterZ + 0.32, 0, 0, 0.2);
+  for (const cx0 of [-0.45, 0.45]) {
+    P(cylGeo, cup, 0.14, 0.16, 0.14, ex + cx0, topY + 0.86, counterZ - 0.14);
+  }
+  // Coffee grinder
+  const grX = counterCX - 2.95;
+  P(boxGeo, dark, 0.36, 0.55, 0.36, grX, topY + 0.275, counterZ - 0.08);
+  P(cylGeo, glassMat(world), 0.24, 0.4, 0.24, grX, topY + 0.75, counterZ - 0.08);
+  P(cylGeo, coffee, 0.17, 0.2, 0.17, grX, topY + 0.66, counterZ - 0.08);
+  P(cylGeo, dark, 0.3, 0.06, 0.3, grX, topY + 0.98, counterZ - 0.08);
+  // Pastry display case on the counter
+  const px = counterCX + 1.3;
+  P(boxGeo, cream, 2.6, 0.12, 0.82, px, topY + 0.06, counterZ);
+  P(boxGeo, glassMat(world), 2.5, 0.62, 0.76, px, topY + 0.43, counterZ);
+  P(boxGeo, cream, 2.3, 0.04, 0.66, px, topY + 0.42, counterZ);
+  for (let i = 0; i < 3; i++) {
+    P(sphereGeo, i === 0 ? choc : i === 1 ? berry : crust, 0.3, 0.18, 0.26, px - 0.8 + i * 0.8, topY + 0.2, counterZ);
+    P(sphereGeo, i === 0 ? berry : i === 1 ? crust : cream, 0.25, 0.14, 0.2, px - 0.8 + i * 0.8, topY + 0.52, counterZ);
+  }
+  // Register
+  P(boxGeo, dark, 0.52, 0.34, 0.42, counterCX + 3.1, topY + 0.17, counterZ - 0.12);
+  P(boxGeo, dark, 0.44, 0.3, 0.06, counterCX + 3.1, topY + 0.45, counterZ - 0.2, -0.25);
+  P(boxGeo, screenGlow, 0.36, 0.22, 0.03, counterCX + 3.1, topY + 0.43, counterZ - 0.14, -0.25);
+
+  // Back bar shelf unit against the back wall
+  const shelfCX = counterCX;
+  const shelfZ = h.zBack + h.t + 0.22;
+  for (const pz of [shelfZ]) {
+    for (const ox of [-3.55, 0, 3.55]) {
+      P(boxGeo, woodDark, 0.08, 2.5, 0.34, shelfCX + ox, F + 1.3, pz);
+    }
+  }
+  const shelfYs = [F + 1.0, F + 1.5, F + 2.0, F + 2.5];
+  for (let si = 0; si < shelfYs.length; si++) {
+    const sy = shelfYs[si];
+    P(
+      boxGeo, wood, 7.2, 0.07, 0.38, shelfCX, sy, shelfZ,
+      0, 0, 0,
+      si === 0 ? { halfW: 3.6, halfD: 0.2, top: 3 } : undefined,
+    );
+    const top = sy + 0.035;
+    if (si % 2 === 0) {
+      for (let k = 0; k < 5; k++) {
+        const col = bagMat[(k + si) % bagMat.length];
+        P(boxGeo, col, 0.3, 0.38, 0.2, shelfCX - 2.7 + k * 1.35, top + 0.19, shelfZ + 0.03, 0, k * 0.2 - 0.3);
+      }
+    } else {
+      for (let k = 0; k < 8; k++) {
+        P(cylGeo, cup, 0.13, 0.17, 0.13, shelfCX - 2.8 + k * 0.8, top + 0.085, shelfZ + 0.03);
+      }
+    }
+  }
+
+  // Chalk menu board on the back wall above the shelves
+  const boardX = shelfCX;
+  const boardZ = h.zBack + h.t + 0.045;
+  P(boxGeo, chalk, 5.8, 0.85, 0.05, boardX, 3.15, boardZ);
+  P(boxGeo, wood, 5.96, 0.08, 0.09, boardX, 3.61, boardZ + 0.01);
+  P(boxGeo, wood, 5.96, 0.08, 0.09, boardX, 2.69, boardZ + 0.01);
+  const lines: [number, number][] = [
+    [3.42, 4.2],
+    [3.26, 3.0],
+    [3.1, 3.6],
+    [2.94, 2.2],
+  ];
+  const boardLeft = boardX - 2.9;
+  for (const [ly, lw] of lines) {
+    P(boxGeo, cream, lw, 0.06, 0.02, boardLeft + 0.45 + lw / 2, ly, boardZ + 0.04);
+  }
+
+  // Shelves on the right wall with mugs, plants and coffee bags
+  const rwX = h.xR - h.t - 0.26;
+  const rwZ = bz - 1.6;
+  for (const oz of [-2.15, 0, 2.15]) {
+    P(boxGeo, woodDark, 0.08, 2.2, 0.08, rwX, F + 1.1, rwZ + oz);
+  }
+  const rwYs = [F + 0.95, F + 1.55, F + 2.15];
+  for (let si = 0; si < rwYs.length; si++) {
+    const sy = rwYs[si];
+    P(
+      boxGeo, wood, 0.4, 0.07, 4.4, rwX, sy, rwZ,
+      0, 0, 0,
+      si === 0 ? { halfW: 0.22, halfD: 2.25, top: 3 } : undefined,
+    );
+    const top = sy + 0.035;
+    if (si === 0) {
+      for (let k = 0; k < 6; k++) {
+        P(cylGeo, cup, 0.13, 0.17, 0.13, rwX + 0.02, top + 0.085, rwZ - 1.75 + k * 0.7);
+      }
+    } else if (si === 1) {
+      for (let k = 0; k < 3; k++) {
+        P(cylGeo, pot, 0.16, 0.2, 0.16, rwX + 0.02, top + 0.1, rwZ - 1.4 + k * 1.4);
+        P(sphereGeo, plantGreen, 0.26, 0.24, 0.26, rwX + 0.02, top + 0.3, rwZ - 1.4 + k * 1.4);
+      }
+    } else {
+      for (let k = 0; k < 5; k++) {
+        P(boxGeo, bagMat[(k + 1) % bagMat.length], 0.3, 0.38, 0.2, rwX + 0.03, top + 0.19, rwZ - 1.6 + k * 0.8);
+      }
+    }
+  }
+
+  // Seating tables, clear of the door path and counter
+  addBistroSet(g, world, bx - 5.4, bz + 3.0, wood, leather);
+  addBistroSet(g, world, bx - 2.0, bz + 3.0, wood, leather);
+  addBistroSet(g, world, bx + 1.4, bz - 0.2, wood, leather);
+
+  // Coffee sacks in the back-right corner
+  const sacX = h.xR - h.t - 0.6;
+  const sacZ = h.zBack + h.t + 0.6;
+  P(sphereGeo, bagMat[0], 0.55, 0.62, 0.55, sacX, F + 0.31, sacZ, 0, 0, 0, { halfW: 0.32, halfD: 0.32, top: 1 });
+  P(sphereGeo, bagMat[1], 0.5, 0.56, 0.5, sacX - 0.45, F + 0.28, sacZ + 0.55);
+  P(boxGeo, bagMat[0], 0.46, 0.16, 0.38, sacX, F + 0.63, sacZ);
+
+  // Pendant lights
+  addPendant(g, world, counterCX - 2.3, counterZ, shade);
+  addPendant(g, world, counterCX, counterZ, shade);
+  addPendant(g, world, counterCX + 2.3, counterZ, shade);
+  addPendant(g, world, bx - 5.4, bz + 3.0, shade);
+  addPendant(g, world, bx - 2.0, bz + 3.0, shade);
+  void matPole;
+  return g;
+}
+
+export function buildShopInterior(world: ShopWorld, kind: ShopKind, s: ShopSpec, h: HollowInfo): THREE.Group {
+  return kind === 'bakery' ? buildBakeryRoom(world, s, h) : buildCafeRoom(world, s, h);
+}
