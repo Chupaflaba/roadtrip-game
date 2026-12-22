@@ -6393,13 +6393,13 @@ export function createChunk(
       const arcStart = armAngle + gapHalf;
       const arcEnd = armAngle + Math.PI * 2 - gapHalf;
       const culSidewalk = new THREE.Mesh(
-        createHorizontalArcGeo(12.38, culOuterR, arcStart, arcEnd, 0.16, 32),
+        createHorizontalArcGeo(12.2 + 0.24, culOuterR, arcStart, arcEnd, 0.16, 32),
         matSidewalk,
       );
       culSidewalk.position.set(nodeX, 0.12, nodeZ);
       group.add(culSidewalk);
       const culCurbRing = new THREE.Mesh(
-        createHorizontalArcGeo(12.14, 12.38, arcStart, arcEnd, 0.181, 32),
+        createHorizontalArcGeo(12.2 - 0.24, 12.2 + 0.04, arcStart, arcEnd, 0.181, 32),
         matCurb,
       );
       culCurbRing.position.set(nodeX, 0.145, nodeZ);
@@ -6415,15 +6415,20 @@ export function createChunk(
       const arcStart = getCurveStartAngle(curveSignX, curveSignZ);
       const arcEnd = arcStart + Math.PI / 2;
 
+      // Use the same curb/sidewalk cross-section as straight sidewalks so the arc ends
+      // meet the straight sidewalk and curb exactly at the tangent points:
+      // curb covers roadEdge - 0.04 .. roadEdge + 0.24, sidewalk roadEdge + 0.24 .. + SIDEWALK_WIDTH.
       // Outer curved sidewalk & curb flush with the outer road edge (R = 18.5)
+      const outerCurbIn = CURVE_OUTER_R - 0.04;
+      const outerCurbOut = CURVE_OUTER_R + 0.24;
       const outerSidewalk = new THREE.Mesh(
-        createHorizontalArcGeo(CURVE_OUTER_R + 0.18, CURVE_OUTER_R + SIDEWALK_WIDTH, arcStart, arcEnd, 0.16, 28),
+        createHorizontalArcGeo(outerCurbOut, CURVE_OUTER_R + SIDEWALK_WIDTH, arcStart, arcEnd, 0.16, 28),
         matSidewalk,
       );
       outerSidewalk.position.set(curvePivotX, 0.12, curvePivotZ);
       group.add(outerSidewalk);
       const outerCurb = new THREE.Mesh(
-        createHorizontalArcGeo(CURVE_OUTER_R - 0.06, CURVE_OUTER_R + 0.18, arcStart, arcEnd, 0.181, 28),
+        createHorizontalArcGeo(outerCurbIn, outerCurbOut, arcStart, arcEnd, 0.181, 28),
         matCurb,
       );
       outerCurb.position.set(curvePivotX, 0.145, curvePivotZ);
@@ -6431,14 +6436,16 @@ export function createChunk(
 
       // Inner curved sidewalk & curb flush with the inner road edge (R = 4.5)
       const innerSwStart = Math.max(0.4, CURVE_INNER_R - SIDEWALK_WIDTH);
+      const innerCurbIn = CURVE_INNER_R - 0.24;
+      const innerCurbOut = CURVE_INNER_R + 0.04;
       const innerSidewalk = new THREE.Mesh(
-        createHorizontalArcGeo(innerSwStart, CURVE_INNER_R - 0.18, arcStart, arcEnd, 0.16, 24),
+        createHorizontalArcGeo(innerSwStart, innerCurbIn, arcStart, arcEnd, 0.16, 24),
         matSidewalk,
       );
       innerSidewalk.position.set(curvePivotX, 0.12, curvePivotZ);
       group.add(innerSidewalk);
       const innerCurb = new THREE.Mesh(
-        createHorizontalArcGeo(CURVE_INNER_R - 0.18, CURVE_INNER_R + 0.06, arcStart, arcEnd, 0.181, 24),
+        createHorizontalArcGeo(innerCurbIn, innerCurbOut, arcStart, arcEnd, 0.181, 24),
         matCurb,
       );
       innerCurb.position.set(curvePivotX, 0.145, curvePivotZ);
