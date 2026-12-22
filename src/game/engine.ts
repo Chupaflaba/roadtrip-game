@@ -1460,6 +1460,9 @@ export function mountRoadTripEngine(
   const suburbEvents: SuburbEventRecord[] = [];
   const resolvedEventIds = new Set<string>();
   const chunks = new Map<string, ChunkRecord>();
+  // Old chunk groups wait here and get freed a little at a time on later frames
+  const pendingChunkDisposals: THREE.Group[] = [];
+  const CHUNK_DISPOSE_BUDGET_MS = 3;
   const worldCtx = {
     assets,
     sharedMats,
@@ -3382,7 +3385,7 @@ export function mountRoadTripEngine(
   function applyCheckpointReset(targetBiome: Biome) {
     for (const rec of chunks.values()) {
       scene.remove(rec.group);
-      disposeChunkGroup(rec.group, sharedGeos, sharedMats);
+      pendingChunkDisposals.push(rec.group);
     }
     chunks.clear();
     citySignalMeshes.length = 0;
@@ -3479,24 +3482,16 @@ export function mountRoadTripEngine(
     const activeKeys = new Set<string>();
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
-        const gx = pgx + dx;
-        const gz = pgZ + dz;
-        const key = `${gx},${gz}`;
-        activeKeys.add(key);
-        if (!chunks.has(key)) {
-          const chunkBiome = getBiomeAtGrid(gx, gz);
-          const rec = createChunk(worldCtx, gx, gz, chunkBiome);
-          scene.add(rec.group);
-          chunks.set(key, rec);
-        }
+        activeKeys.add(`${pgx + dx},${pgZ + dz}`);
       }
     }
+    // Take old chunks out of the scene right away, but free their memory on later frames
     let removedAny = false;
     for (const [key, rec] of chunks.entries()) {
       if (!activeKeys.has(key)) {
         scene.remove(rec.group);
-        disposeChunkGroup(rec.group, sharedGeos, sharedMats);
         chunks.delete(key);
+        pendingChunkDisposals.push(rec.group);
         removedAny = true;
       }
     }
@@ -3560,6 +3555,44 @@ export function mountRoadTripEngine(
           pb.mesh.visible = false;
         }
       }
+    }
+
+    // Build the nearest missing chunk: at most one new chunk per frame
+    let buildGx = 0;
+    let buildGz = 0;
+    let buildKey = '';
+    let buildBest = Infinity;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const gx = pgx + dx;
+        const gz = pgZ + dz;
+        const key = `${gx},${gz}`;
+        if (chunks.has(key)) continue;
+        // Center first, then the inner ring, then the outer ring (closest corner first)
+        const score = Math.max(Math.abs(dx), Math.abs(dz)) * 100 + dx * dx + dz * dz;
+        if (score < buildBest) {
+          buildBest = score;
+          buildGx = gx;
+          buildGz = gz;
+          buildKey = key;
+        }
+      }
+    }
+    if (buildKey) {
+      const chunkBiome = getBiomeAtGrid(buildGx, buildGz);
+      const rec = createChunk(worldCtx, buildGx, buildGz, chunkBiome);
+      scene.add(rec.group);
+      chunks.set(buildKey, rec);
+      // Do not add cleanup work to a frame that just built a chunk
+      return;
+    }
+
+    // Free old chunks one by one within a small time limit per frame
+    const frameStart = performance.now();
+    while (pendingChunkDisposals.length > 0 && performance.now() - frameStart < CHUNK_DISPOSE_BUDGET_MS) {
+      const oldGroup = pendingChunkDisposals.shift();
+      if (!oldGroup) break;
+      disposeChunkGroup(oldGroup, sharedGeos, sharedMats);
     }
   }
 
@@ -3759,6 +3792,9 @@ export function mountRoadTripEngine(
     }
     rainPoints.visible = weather === 'rain';
     motePoints.visible = weather !== 'rain';
+
+    // Stream chunks every frame (one new chunk build or a little cleanup per frame)
+    syncChunks();
 
     if (isPlaying) {
       if (sim.collisionCooldown > 0) sim.collisionCooldown -= dt;
@@ -4086,8 +4122,6 @@ export function mountRoadTripEngine(
           }
         }
       }
-
-      syncChunks();
 
       if (foot.active && !foot.ridingSwing && !foot.seated) {
         const fgx = Math.round(foot.x / BLOCK_SIZE);
@@ -6756,6 +6790,10 @@ export function mountRoadTripEngine(
         disposeChunkGroup(rec.group, sharedGeos, sharedMats);
       }
       chunks.clear();
+      while (pendingChunkDisposals.length > 0) {
+        const oldGroup = pendingChunkDisposals.shift();
+        if (oldGroup) disposeChunkGroup(oldGroup, sharedGeos, sharedMats);
+      }
       puffGeo.dispose();
       rainGeo.dispose();
       rainMat.dispose();
