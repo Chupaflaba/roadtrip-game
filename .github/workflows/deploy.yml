@@ -26,6 +26,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -39,9 +44,9 @@ jobs:
 
       - name: Build for GitHub Pages
         env:
-          VITE_BASE: /${{ github.event.repository.name }}/
+          BASE_PATH: /${{ github.event.repository.name }}/
         run: |
-          npm run build
+          VITE_BASE="$BASE_PATH" npm run build
           touch dist/.nojekyll
 
       - name: Upload Pages artifact
