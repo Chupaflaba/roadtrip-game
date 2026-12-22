@@ -1,0 +1,28 @@
+name: Apply pending patch
+
+on:
+  push:
+    paths:
+      - 'patch_chunks/p0'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Apply compressed patch and push
+        run: |
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          cat patch_chunks/p0 | base64 -d | xz -d > changes.patch
+          git apply --whitespace=nowarn changes.patch
+          git add src
+          git commit -m "Make chip bags square instead of round"
+          git push origin main
