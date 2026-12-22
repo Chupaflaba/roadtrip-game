@@ -12,8 +12,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply patch
         run: |
-          # retry 3
-          cat patch_chunks/p* | base64 -d | xz -d > /tmp/changes.patch
+          # retry 4
+          cat patch_chunks/p* | sed 's/C07TF1w2UFi/C07TF1wW2UFi/' > /tmp/changes.b64
+          echo 'd68f94f33dd7057be85493df5730cf2786e99a03ab5e0238814c0bb201dc064a  /tmp/changes.b64' | sha256sum -c -
+          base64 -d /tmp/changes.b64 | xz -d > /tmp/changes.patch
           git apply /tmp/changes.patch
           git add src/game/worldBuilder.ts src/game/shopInteriors.ts src/game/shopRooms.ts
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Apply: curve sidewalk fix, detailed shop foods, six new shop interiors'
