@@ -27,6 +27,7 @@ export interface RoadTripAudio {
   playIceCreamChime: (distance: number) => void;
   playDoorToggle: () => void;
   playRewardChime: () => void;
+  playScanBeep: () => void;
   dispose: () => void;
 }
 
@@ -488,6 +489,24 @@ export function createRoadTripAudio(): RoadTripAudio {
     });
   }
 
+  function playScanBeep() {
+    if (!initialized || !ctx || !masterGain || ctx.state !== 'running' || muted) return;
+    const t = ctx.currentTime;
+    // Short high barcode-scanner beep
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1760, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.006);
+    g.gain.setValueAtTime(0.05, t + 0.075);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
+
   function dispose() {
     try {
       engineOsc1?.stop();
@@ -519,6 +538,7 @@ export function createRoadTripAudio(): RoadTripAudio {
     playIceCreamChime,
     playDoorToggle,
     playRewardChime,
+    playScanBeep,
     dispose,
   };
 }

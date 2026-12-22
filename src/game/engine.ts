@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoadTripAudio } from './audio';
 import { buildBirdMesh, buildPedestrianMesh, buildPoliceOfficerMesh } from './characters';
-import { TRAFFIC_COLORS, createSharedAssets } from './materials';
+import { TRAFFIC_COLORS, createSharedAssets, type SharedAssets } from './materials';
 import {
   STORE_ITEMS,
   type Biome,
@@ -24,6 +24,7 @@ import {
   type PorchFlag,
   type SeatedBenchNpc,
   type SpeedBumpRecord,
+  type StoreItemDef,
   type SuburbEventRecord,
   type SwayingTree,
   type SwingingSeat,
@@ -90,6 +91,221 @@ export interface RoadTripController {
   resetToBiome: (biome: Biome) => void;
   routeToGas: () => void;
   dispose: () => void;
+}
+
+type HandItemMat = (
+  hex: number,
+  rough?: number,
+  metal?: number,
+  emissive?: number,
+  emissiveIntensity?: number,
+) => THREE.MeshStandardMaterial;
+
+interface HeldModelGeos {
+  cup: THREE.BufferGeometry;
+  torus: THREE.BufferGeometry;
+  pizza: THREE.BufferGeometry;
+}
+
+// Builds a small, recognizable 3D model for each store item.
+// The player's hand and the checkout counter both use these models.
+function buildStoreItemModel(
+  assets: SharedAssets,
+  id: ItemId,
+  mat: HandItemMat,
+  geos: HeldModelGeos,
+): THREE.Group {
+  const { boxGeo: box, cylGeo: cyl, coneGeo: cone, sphereGeo: sphere } = assets;
+  const def = STORE_ITEMS[id];
+  const g = new THREE.Group();
+  const add = (
+    geo: THREE.BufferGeometry,
+    color: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    x = 0,
+    y = 0,
+    z = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    rough = 0.55,
+    metal = 0,
+    emissive = 0,
+    emissiveIntensity = 0,
+  ) => {
+    const mesh = new THREE.Mesh(geo, mat(color, rough, metal, emissive, emissiveIntensity));
+    mesh.scale.set(sx, sy, sz);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, ry, rz);
+    g.add(mesh);
+    return mesh;
+  };
+  const accent = def.accent ?? 0xf8fafc;
+  const white = 0xf8fafc;
+  const silver = 0xcbd5e1;
+
+  if (def.shape === 'cup') {
+    add(geos.cup, def.color, 1, 1, 1, 0, 0.01, 0, 0, 0, 0, 0.35);
+    if (id === 'coffee') {
+      add(cyl, white, 0.135, 0.026, 0.135, 0, 0.104, 0, 0, 0, 0, 0.45);
+      add(cyl, 0x5b3418, 0.134, 0.06, 0.134, 0, -0.005, 0, 0, 0, 0, 0.85);
+      add(box, white, 0.06, 0.045, 0.008, 0, -0.005, 0.064, 0, 0, 0, 0.6);
+    } else if (id === 'lemonade') {
+      add(cyl, white, 0.135, 0.026, 0.135, 0, 0.104, 0, 0, 0, 0, 0.45);
+      add(cyl, 0xf08c7d, 0.022, 0.25, 0.022, 0.028, 0.185, 0, 0, 0, -0.22, 0.5);
+      // Lemon wheel on the rim
+      add(cyl, 0xfacc15, 0.1, 0.02, 0.1, -0.062, 0.11, 0.012, Math.PI / 2, 0, 0.35, 0.35);
+      add(cyl, 0xfef9c3, 0.062, 0.024, 0.062, -0.062, 0.11, 0.012, Math.PI / 2, 0, 0.35, 0.35);
+      add(box, white, 0.065, 0.055, 0.008, 0, -0.012, 0.057, 0, 0, 0, 0.55);
+    } else {
+      // Slushie: colored dome lid, white cup band and straw
+      add(cyl, white, 0.14, 0.03, 0.14, 0, 0.106, 0, 0, 0, 0, 0.45);
+      add(sphere, def.color, 0.132, 0.14, 0.132, 0, 0.148, 0, 0, 0, 0, 0.25);
+      add(cyl, white, 0.022, 0.28, 0.022, 0.03, 0.225, 0, 0, 0, -0.2, 0.5);
+      add(cyl, white, 0.135, 0.05, 0.135, 0, 0.022, 0, 0, 0, 0, 0.5);
+      add(box, accent, 0.05, 0.048, 0.01, 0, 0.022, 0.066, 0, 0, 0, 0.55);
+    }
+  } else if (def.shape === 'bottle') {
+    add(cyl, def.color, 0.108, 0.21, 0.108, 0, -0.005, 0, 0, 0, 0, 0.22, 0.05);
+    add(cyl, accent, 0.114, 0.092, 0.114, 0, 0.005, 0, 0, 0, 0, 0.55);
+    add(cyl, id === 'water' ? 0x0284c7 : 0xb45309, 0.117, 0.024, 0.117, 0, -0.036, 0, 0, 0, 0, 0.5);
+    add(cone, def.color, 0.1, 0.075, 0.1, 0, 0.135, 0, 0, 0, 0, 0.25);
+    add(cyl, def.color, 0.05, 0.055, 0.05, 0, 0.168, 0, 0, 0, 0, 0.25);
+    add(cyl, id === 'water' ? 0x0ea5e9 : 0xf8fafc, 0.064, 0.034, 0.064, 0, 0.2, 0, 0, 0, 0, 0.45);
+    add(box, id === 'water' ? 0x0369a1 : 0x78350f, 0.06, 0.034, 0.01, 0, 0.005, 0.058, 0, 0, 0, 0.6);
+  } else if (def.shape === 'can') {
+    add(cyl, def.color, 0.1, 0.2, 0.1, 0, 0, 0, 0, 0, 0, 0.3, 0.35);
+    add(cyl, silver, 0.092, 0.02, 0.092, 0, 0.102, 0, 0, 0, 0, 0.35, 0.6);
+    add(cyl, silver, 0.092, 0.018, 0.092, 0, -0.102, 0, 0, 0, 0, 0.35, 0.6);
+    add(cyl, accent, 0.104, 0.072, 0.104, 0, 0.022, 0, 0, 0, 0, 0.45);
+    add(cyl, white, 0.104, 0.018, 0.104, 0, -0.036, 0, 0, 0, 0, 0.45);
+    add(box, silver, 0.024, 0.01, 0.05, 0.012, 0.114, 0.01, 0, 0, 0, 0.35, 0.6);
+    if (id === 'energy') {
+      add(box, 0xfacc15, 0.03, 0.036, 0.012, -0.008, 0.036, 0.054, 0, 0, 0.35, 0.4, 0, 0xfacc15, 0.35);
+      add(box, 0xfacc15, 0.03, 0.036, 0.012, 0.008, 0.008, 0.054, 0, 0, 0.35, 0.4, 0, 0xfacc15, 0.35);
+    } else {
+      add(box, white, 0.05, 0.03, 0.01, 0, 0.022, 0.056, 0, 0, 0, 0.5);
+    }
+  } else if (def.shape === 'carton') {
+    add(box, 0xfef3c7, 0.12, 0.19, 0.12, 0, -0.005, 0, 0, 0, 0, 0.72);
+    add(box, def.color, 0.124, 0.085, 0.124, 0, -0.02, 0, 0, 0, 0, 0.65);
+    add(box, white, 0.085, 0.045, 0.01, 0, -0.02, 0.064, 0, 0, 0, 0.6);
+    // Gable roof folded at the top
+    add(box, 0xfef3c7, 0.121, 0.095, 0.012, 0, 0.13, 0.03, -0.71, 0, 0, 0.72);
+    add(box, 0xfef3c7, 0.121, 0.095, 0.012, 0, 0.13, -0.03, 0.71, 0, 0, 0.72);
+    add(box, def.color, 0.125, 0.022, 0.032, 0, 0.167, 0, 0, 0, 0, 0.65);
+    add(cyl, white, 0.065, 0.022, 0.065, 0, 0.143, 0.036, 0.86, 0, 0, 0.5);
+  } else if (def.shape === 'bag') {
+    add(box, def.color, 0.2, 0.23, 0.07, 0, 0, 0, 0, 0, 0, 0.55);
+    add(box, def.color, 0.165, 0.185, 0.086, 0, -0.005, 0, 0, 0, 0, 0.5);
+    add(box, accent, 0.212, 0.022, 0.038, 0, 0.122, 0, 0, 0, 0, 0.55);
+    add(box, accent, 0.212, 0.022, 0.038, 0, -0.122, 0, 0, 0, 0, 0.55);
+    // Square brand badge with white stripe
+    add(box, accent, 0.125, 0.06, 0.016, 0, 0.072, 0.042, 0, 0, 0, 0.5);
+    add(box, white, 0.09, 0.02, 0.014, 0, 0.072, 0.05, 0, 0, 0, 0.5);
+    if (id === 'chips') {
+      for (const [cx, cy, cr] of [[-0.042, -0.04, 0.3], [0.034, -0.045, -0.35], [-0.004, -0.085, 0.12]] as const) {
+        add(cyl, 0xd97706, 0.082, 0.012, 0.082, cx, cy, 0.045, Math.PI / 2, 0, cr, 0.6);
+        add(cyl, 0xfde68a, 0.07, 0.014, 0.07, cx, cy, 0.05, Math.PI / 2, 0, cr, 0.55);
+      }
+    } else if (id === 'pretzels') {
+      add(geos.torus, 0x92400e, 0.1, 0.1, 0.1, 0, -0.052, 0.05, 0, 0, 0, 0.65);
+      add(geos.torus, 0xd97706, 0.078, 0.078, 0.1, 0, -0.052, 0.054, 0, 0, 0, 0.6);
+      for (const [sx, sy] of [[-0.022, -0.03], [0.02, -0.07], [0.004, -0.018]] as const) {
+        add(box, white, 0.012, 0.012, 0.012, sx, sy, 0.058, 0, 0, 0, 0.5);
+      }
+    } else if (id === 'trail_mix') {
+      for (const [nx, ny, nz, nc] of [
+        [-0.045, -0.036, 0.05, 0x92400e],
+        [0.0, -0.05, 0.052, 0x4c1d95],
+        [0.045, -0.034, 0.05, 0xfacc15],
+        [-0.022, -0.085, 0.052, 0xef4444],
+        [0.028, -0.088, 0.05, 0x6b8e23],
+      ] as const) {
+        add(sphere, nc, 0.032, 0.032, 0.024, nx, ny, nz, 0, 0, 0, 0.6);
+      }
+    } else {
+      // Beef jerky: clear window with smoked strips
+      add(box, 0xfee2e2, 0.12, 0.092, 0.014, 0, -0.048, 0.044, 0, 0, 0, 0.4);
+      for (let i = 0; i < 3; i++) {
+        add(box, i === 1 ? 0xb91c1c : 0x7f1d1d, 0.088, 0.02, 0.012, 0, -0.022 - i * 0.026, 0.053, 0, 0, i % 2 === 0 ? 0.18 : -0.18, 0.6);
+      }
+    }
+  } else if (def.shape === 'box') {
+    if (id === 'candy') {
+      add(box, def.color, 0.13, 0.22, 0.046, 0, 0, 0, 0, 0, 0, 0.45);
+      add(box, accent, 0.134, 0.07, 0.05, 0, 0.012, 0, 0, 0, 0, 0.45);
+      add(box, white, 0.052, 0.052, 0.054, 0, 0.012, 0, 0, 0, Math.PI / 4, 0.45);
+      add(box, def.color, 0.105, 0.022, 0.03, 0, 0.114, 0, 0, 0, 0, 0.5);
+      add(box, def.color, 0.105, 0.022, 0.03, 0, -0.114, 0, 0, 0, 0, 0.5);
+    } else if (id === 'donuts') {
+      add(box, def.color, 0.23, 0.115, 0.16, 0, 0, 0, 0, 0, 0, 0.6);
+      add(box, 0xfff7ed, 0.145, 0.088, 0.014, 0, 0, 0.08, 0, 0, 0, 0.6);
+      add(cyl, 0xf59e0b, 0.075, 0.02, 0.075, -0.04, 0.002, 0.086, Math.PI / 2, 0, 0, 0.6);
+      add(cyl, 0xf472b6, 0.042, 0.024, 0.042, -0.04, 0.002, 0.086, Math.PI / 2, 0, 0, 0.55);
+      add(cyl, 0xf59e0b, 0.075, 0.02, 0.075, 0.04, 0.002, 0.086, Math.PI / 2, 0, 0, 0.6);
+      add(cyl, 0x78350f, 0.042, 0.024, 0.042, 0.04, 0.002, 0.086, Math.PI / 2, 0, 0, 0.55);
+      // Lid seam and one glazed donut on top
+      add(box, def.color, 0.235, 0.02, 0.166, 0, 0.05, 0, 0, 0, 0, 0.6);
+      add(geos.torus, 0xf59e0b, 0.085, 0.085, 0.085, 0.055, 0.072, 0.02, Math.PI / 2, 0, 0, 0.6);
+      add(geos.torus, 0xffffff, 0.066, 0.062, 0.1, 0.055, 0.078, 0.02, Math.PI / 2, 0, 0, 0.45);
+    } else {
+      // Ice cream bar on a wooden stick
+      add(box, 0xe7c58f, 0.036, 0.1, 0.02, 0, -0.138, 0, 0, 0, 0, 0.8);
+      add(box, def.color, 0.1, 0.2, 0.044, 0, 0.005, 0, 0, 0, 0, 0.4);
+      add(box, accent, 0.105, 0.062, 0.048, 0, 0.07, 0, 0, 0, 0, 0.4);
+      add(box, white, 0.106, 0.014, 0.05, 0, 0.04, 0, 0, 0, 0, 0.45);
+      add(box, white, 0.04, 0.036, 0.01, 0, -0.004, 0.026, 0, 0, 0, 0.5);
+    }
+  } else if (def.shape === 'roll') {
+    if (id === 'hotdog') {
+      // Split bun with a grilled sausage, mustard zigzag and ketchup line
+      add(box, 0xeab676, 0.29, 0.06, 0.064, 0, -0.006, 0.036, 0, 0, 0, 0.8);
+      add(box, 0xeab676, 0.29, 0.06, 0.064, 0, -0.006, -0.036, 0, 0, 0, 0.8);
+      add(sphere, 0xeab676, 0.07, 0.064, 0.134, 0.146, -0.006, 0, 0, 0, 0, 0.8);
+      add(sphere, 0xeab676, 0.07, 0.064, 0.134, -0.146, -0.006, 0, 0, 0, 0, 0.8);
+      add(cyl, 0xa8552b, 0.074, 0.34, 0.074, 0, 0.034, 0, 0, 0, Math.PI / 2, 0.45);
+      for (let i = 0; i < 5; i++) {
+        add(box, 0xfacc15, 0.05, 0.014, 0.018, -0.1 + i * 0.05, 0.074, i % 2 === 0 ? 0.014 : -0.014, 0, i % 2 === 0 ? 0.5 : -0.5, 0, 0.5);
+      }
+      add(box, 0xdc2626, 0.24, 0.012, 0.016, 0, 0.073, -0.024, 0, 0, 0, 0.5);
+    } else {
+      // Breakfast burrito: tortilla roll, orange sleeve, foil end and grill marks
+      add(cyl, 0xe8cfa4, 0.105, 0.25, 0.105, 0, 0, 0, 0, 0, Math.PI / 2, 0.8);
+      add(cyl, accent, 0.111, 0.06, 0.111, 0.02, 0, 0, 0, 0, Math.PI / 2, 0.6);
+      add(cyl, 0x9ca3af, 0.113, 0.062, 0.113, -0.108, 0, 0, 0, 0, Math.PI / 2, 0.3, 0.55);
+      add(sphere, 0xe8cfa4, 0.07, 0.095, 0.095, 0.132, 0, 0, 0, 0, 0, 0.8);
+      for (let i = 0; i < 3; i++) {
+        add(box, 0x92400e, 0.02, 0.012, 0.06, -0.05 + i * 0.045, 0.053, 0, 0, 0, 0, 0.8);
+      }
+    }
+  } else {
+    // Pizza slice: cheese wedge with crust, pepperoni and a green pepper bit
+    add(geos.pizza, def.color, 1, 1, 1, 0, 0.01, 0, 0, 0, 0, 0.55);
+    add(box, 0xd99a4e, 0.215, 0.05, 0.052, 0, -0.148, 0, 0, 0, 0, 0.8);
+    for (const [px, py] of [[-0.035, 0.03], [0.04, 0.0], [-0.012, -0.07], [0.045, -0.09]] as const) {
+      add(cyl, 0xef4444, 0.05, 0.012, 0.05, px, py, 0.023, Math.PI / 2, 0, 0, 0.5);
+    }
+    add(box, 0x16a34a, 0.026, 0.026, 0.01, -0.042, -0.088, 0.021, 0, 0, 0.35, 0.6);
+  }
+  return g;
+}
+
+interface CheckoutFx {
+  group: THREE.Group;
+  storeParent: THREE.Object3D;
+  itemsGroup: THREE.Group;
+  scanner: THREE.Group;
+  scannerTip: THREE.Object3D;
+  scannerArm: THREE.Group | null;
+  displayCtx: CanvasRenderingContext2D;
+  displayTex: THREE.CanvasTexture;
+  mats: THREE.Material[];
+  mat: HandItemMat;
+  lastItemWorld: THREE.Vector3;
+  hasLastItem: boolean;
 }
 
 export function mountRoadTripEngine(
@@ -384,28 +600,53 @@ export function mountRoadTripEngine(
   playerAvatar.group.add(footRing);
   playerAvatar.group.visible = false;
   scene.add(playerAvatar.group);
-  // Held item shown in the right hand when a hotbar slot is equipped (dynamically tinted per food/drink)
+  // Held item slot in the right hand: each hotbar item gets its own 3D model (cup, bottle, can, bag, pizza...)
+  const heldModelGeos: HeldModelGeos = {
+    cup: new THREE.CylinderGeometry(0.062, 0.042, 0.17, 12),
+    torus: new THREE.TorusGeometry(0.5, 0.2, 8, 16),
+    pizza: (() => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0.18);
+      shape.lineTo(0.11, -0.12);
+      shape.quadraticCurveTo(0, -0.185, -0.11, -0.12);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: false });
+      geo.translate(0, 0, -0.0175);
+      return geo;
+    })(),
+  };
+  const handItemMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const handMat: HandItemMat = (hex, rough = 0.55, metal = 0, emissive = 0, emissiveIntensity = 0) => {
+    const key = `${hex}-${rough}-${metal}-${emissive}-${emissiveIntensity}`;
+    let m = handItemMatCache.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+      if (emissive) {
+        m.emissive.setHex(emissive);
+        m.emissiveIntensity = emissiveIntensity;
+      }
+      handItemMatCache.set(key, m);
+    }
+    return m;
+  };
   const heldItem = new THREE.Group();
-  const heldCupMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.38 });
-  const heldCup = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.044, 0.17, 10), heldCupMat);
-  heldCup.position.set(0, -0.055, 0);
-  heldItem.add(heldCup);
-  const heldLid = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.064, 0.064, 0.024, 10),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }),
-  );
-  heldLid.position.set(0, 0.035, 0);
-  heldItem.add(heldLid);
-  const heldStraw = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6),
-    new THREE.MeshStandardMaterial({ color: 0xf08c7d, roughness: 0.5 }),
-  );
-  heldStraw.position.set(0.02, 0.11, 0);
-  heldStraw.rotation.z = -0.25;
-  heldItem.add(heldStraw);
   heldItem.position.set(0, -0.56, 0.07);
   playerAvatar.rightArm.add(heldItem);
   heldItem.visible = false;
+  const handItemModels = new Map<ItemId, THREE.Group>();
+  let shownHandItem: ItemId | null = null;
+
+  // Red barcode-scanner laser used during cashier checkout
+  const checkoutBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const checkoutBeam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), checkoutBeamMat);
+  checkoutBeam.visible = false;
+  scene.add(checkoutBeam);
+  const checkoutScreenGeo = new THREE.PlaneGeometry(1, 1);
 
   // Hand-held red Quick Mart shopping basket (fills with visible 3D food items!)
   const heldBasket = new THREE.Group();
@@ -718,18 +959,466 @@ export function mountRoadTripEngine(
     syncBasketVisuals();
   };
   const basketTotal = () => basketItems.reduce((sum, id) => sum + (STORE_ITEMS[id]?.price ?? 0), 0);
+  // Each hotbar item shows its own real model in the player's right hand
   const syncHeldItemVisual = () => {
     const item = equippedSlot >= 0 ? inventory[equippedSlot] : null;
-    if (!item) return;
-    const def = STORE_ITEMS[item.id];
-    heldCupMat.color.setHex(def.color);
-    const isDrink = def.verb === 'drank';
-    heldStraw.visible = def.shape === 'cup';
-    heldLid.visible = def.shape === 'cup' || def.shape === 'bottle' || def.shape === 'can';
-    if (isDrink) {
-      heldCup.scale.set(1, def.shape === 'bottle' ? 1.15 : 1, 1);
-    } else {
-      heldCup.scale.set(1.25, 0.8, 1.0);
+    const id = item ? item.id : null;
+    if (shownHandItem === id) return;
+    shownHandItem = id;
+    for (const [mid, model] of handItemModels) model.visible = mid === id;
+    if (!id) return;
+    let model = handItemModels.get(id);
+    if (!model) {
+      model = buildStoreItemModel(assets, id, handMat, heldModelGeos);
+      model.visible = false;
+      heldItem.add(model);
+      handItemModels.set(id, model);
+    }
+    model.visible = true;
+  };
+
+  // ---- Quick Mart cashier checkout: the cashier scans each item, then the player pays ----
+  // Local store layout (same space as the checkout counter props in worldBuilder.ts)
+  const CASHIER_COUNTER_TOP_Y = 1.47; // floorY 0.28 + counter top 1.19
+  const CHECKOUT_SCAN_TIME = 0.85;
+  const checkoutScanned: ItemId[] = [];
+  let checkoutStage: 'idle' | 'scanning' | 'pay' = 'idle';
+  let checkoutTimer = 0;
+  let checkoutFlash = 0;
+  let checkoutThankTimer = 0;
+  let checkoutFx: CheckoutFx | null = null;
+  const checkoutVecA = new THREE.Vector3();
+  const checkoutVecB = new THREE.Vector3();
+  const checkoutVecDir = new THREE.Vector3();
+  const checkoutUpVec = new THREE.Vector3(0, 1, 0);
+  const checkoutTotal = () => checkoutScanned.reduce((sum, id) => sum + (STORE_ITEMS[id]?.price ?? 0), 0);
+  const findCashierNpc = () => seatedBenchNpcs.find((n) => n.idleKind === 'cashier' && !!n.mesh.parent) ?? null;
+  const storeFxInScene = (fx: CheckoutFx) => {
+    let cur: THREE.Object3D | null = fx.storeParent;
+    while (cur) {
+      if (cur === scene) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+  const drawCheckoutDisplay = (
+    mode: 'idle' | 'scan' | 'item' | 'pay' | 'paid',
+    def: StoreItemDef | undefined,
+    total: number,
+  ) => {
+    if (!checkoutFx) return;
+    const ctx = checkoutFx.displayCtx;
+    const W = 512;
+    const H = 320;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0b1220';
+    ctx.fillRect(0, 0, W, H);
+    // Green store header
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, 0, W, 58);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 30px system-ui, sans-serif';
+    ctx.fillText('QUICK MART', 20, 30);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#dcfce7';
+    ctx.font = 'bold 17px system-ui, sans-serif';
+    ctx.fillText(CITY_NAME.toUpperCase(), W - 20, 30);
+    // Bottom total bar
+    ctx.fillStyle = mode === 'pay' ? '#facc15' : mode === 'paid' ? '#22c55e' : '#1e293b';
+    ctx.fillRect(0, H - 66, W, 66);
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillStyle = mode === 'pay' ? '#422006' : mode === 'paid' ? '#052e16' : '#94a3b8';
+    ctx.fillText(mode === 'paid' ? 'PAID' : 'TOTAL', 22, H - 32);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 40px system-ui, sans-serif';
+    ctx.fillStyle = mode === 'pay' ? '#422006' : mode === 'paid' ? '#052e16' : '#fef08a';
+    ctx.fillText(`$${total}`, W - 22, H - 31);
+    // Main area
+    ctx.textAlign = 'center';
+    const midX = W / 2;
+    const fit = (text: string, maxW: number, size: number, weight = 'bold') => {
+      let sizeNow = size;
+      ctx.font = `${weight} ${sizeNow}px system-ui, sans-serif`;
+      while (sizeNow > 14 && ctx.measureText(text).width > maxW) {
+        sizeNow -= 2;
+        ctx.font = `${weight} ${sizeNow}px system-ui, sans-serif`;
+      }
+    };
+    if (mode === 'idle') {
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 52px system-ui, sans-serif';
+      ctx.fillText('WELCOME!', midX, 126);
+      ctx.fillStyle = '#e2e8f0';
+      fit('Cashier is ready to ring you up', 460, 26, '600');
+      ctx.fillText('Cashier is ready to ring you up', midX, 186);
+    } else if (mode === 'scan') {
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 46px system-ui, sans-serif';
+      ctx.fillText('SCANNING…', midX, 132);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.fillText('One moment please', midX, 188);
+    } else if (mode === 'item' && def) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText('LAST ITEM', midX, 84);
+      ctx.fillStyle = '#f8fafc';
+      fit(def.name, 460, 44);
+      ctx.fillText(def.name, midX, 130);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 44px system-ui, sans-serif';
+      ctx.fillText(`$${def.price}`, midX, 190);
+    } else if (mode === 'pay') {
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.fillText('TOTAL DUE', midX, 88);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 76px system-ui, sans-serif';
+      ctx.fillText(`$${total}`, midX, 152);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.fillText('PRESS E TO PAY', midX, 214);
+    } else if (mode === 'paid') {
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 52px system-ui, sans-serif';
+      ctx.fillText('THANK YOU!', midX, 126);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 26px system-ui, sans-serif';
+      ctx.fillText('Have a safe trip!', midX, 186);
+    }
+    checkoutFx.displayTex.needsUpdate = true;
+  };
+  const attachCashierScanner = (fx: CheckoutFx, npc: SeatedBenchNpc | null) => {
+    if (fx.scanner.parent) fx.scanner.parent.remove(fx.scanner);
+    fx.scannerArm = null;
+    if (npc) {
+      npc.rightArm.add(fx.scanner);
+      fx.scannerArm = npc.rightArm;
+    }
+  };
+  const dropCheckoutFx = () => {
+    if (!checkoutFx) return;
+    if (checkoutFx.scanner.parent) checkoutFx.scanner.parent.remove(checkoutFx.scanner);
+    scene.remove(checkoutFx.group);
+    for (const m of checkoutFx.mats) m.dispose();
+    checkoutFx.displayTex.dispose();
+    checkoutFx = null;
+    checkoutBeam.visible = false;
+  };
+  const clearCheckoutCounterItems = () => {
+    if (!checkoutFx) return;
+    while (checkoutFx.itemsGroup.children.length > 0) {
+      checkoutFx.itemsGroup.remove(checkoutFx.itemsGroup.children[0]);
+    }
+    checkoutFx.hasLastItem = false;
+  };
+  const ensureCheckoutFx = (marker: THREE.Object3D, npc: SeatedBenchNpc | null) => {
+    const storeParent = marker.parent;
+    if (!storeParent) return;
+    if (checkoutFx && checkoutFx.storeParent === storeParent) {
+      if (npc && checkoutFx.scannerArm !== npc.rightArm) attachCashierScanner(checkoutFx, npc);
+      return;
+    }
+    dropCheckoutFx();
+    storeParent.updateWorldMatrix(true, false);
+    const storePos = new THREE.Vector3();
+    const storeQuat = new THREE.Quaternion();
+    const storeScale = new THREE.Vector3();
+    storeParent.matrixWorld.decompose(storePos, storeQuat, storeScale);
+    const group = new THREE.Group();
+    group.position.copy(storePos);
+    group.quaternion.copy(storeQuat);
+    group.scale.copy(storeScale);
+    scene.add(group);
+    const mats: THREE.Material[] = [];
+    const matCache = new Map<string, THREE.MeshStandardMaterial>();
+    const mat: HandItemMat = (hex, rough = 0.55, metal = 0, emissive = 0, emissiveIntensity = 0) => {
+      const key = `${hex}-${rough}-${metal}-${emissive}-${emissiveIntensity}`;
+      let m = matCache.get(key);
+      if (!m) {
+        m = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+        if (emissive) {
+          m.emissive.setHex(emissive);
+          m.emissiveIntensity = emissiveIntensity;
+        }
+        matCache.set(key, m);
+        mats.push(m);
+      }
+      return m;
+    };
+    // Customer-facing register display on the counter
+    const dispBase = new THREE.Group();
+    dispBase.position.set(-10.0, CASHIER_COUNTER_TOP_Y, -9.42);
+    group.add(dispBase);
+    const baseMesh = new THREE.Mesh(assets.boxGeo, mat(0x1e293b, 0.6));
+    baseMesh.scale.set(0.3, 0.026, 0.22);
+    baseMesh.position.set(0, 0.013, -0.04);
+    dispBase.add(baseMesh);
+    const neck = new THREE.Mesh(assets.boxGeo, mat(0x334155, 0.5));
+    neck.scale.set(0.07, 0.16, 0.055);
+    neck.position.set(0, 0.09, -0.06);
+    dispBase.add(neck);
+    const screenPivot = new THREE.Group();
+    screenPivot.position.set(0, 0.28, 0);
+    screenPivot.rotation.x = -0.3;
+    dispBase.add(screenPivot);
+    const bezel = new THREE.Mesh(assets.boxGeo, mat(0x0f172a, 0.55));
+    bezel.scale.set(0.58, 0.385, 0.045);
+    bezel.position.set(0, 0, -0.026);
+    screenPivot.add(bezel);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 320;
+    const displayCtx = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const displayTex = new THREE.CanvasTexture(canvas);
+    displayTex.colorSpace = THREE.SRGBColorSpace;
+    displayTex.anisotropy = Math.min(4, maxAnisotropy);
+    const screenMat = new THREE.MeshStandardMaterial({
+      map: displayTex,
+      emissive: 0xffffff,
+      emissiveMap: displayTex,
+      emissiveIntensity: 0.7,
+      roughness: 0.4,
+    });
+    mats.push(screenMat);
+    const screen = new THREE.Mesh(checkoutScreenGeo, screenMat);
+    screen.scale.set(0.52, 0.325, 1);
+    screen.position.set(0, 0, -0.002);
+    screenPivot.add(screen);
+    // Handheld barcode scanner for the cashier
+    const scanner = new THREE.Group();
+    scanner.position.set(0, -0.56, 0.08);
+    scanner.visible = false;
+    const sBody = new THREE.Mesh(assets.boxGeo, mat(0x111827, 0.55));
+    sBody.scale.set(0.07, 0.055, 0.17);
+    sBody.position.set(0, 0.015, 0.03);
+    scanner.add(sBody);
+    const sGrip = new THREE.Mesh(assets.boxGeo, mat(0x1f2937, 0.65));
+    sGrip.scale.set(0.05, 0.13, 0.06);
+    sGrip.position.set(0, -0.045, -0.02);
+    sGrip.rotation.x = -0.18;
+    scanner.add(sGrip);
+    const sWindow = new THREE.Mesh(assets.boxGeo, mat(0xef4444, 0.35, 0, 0xef4444, 0.9));
+    sWindow.scale.set(0.055, 0.03, 0.014);
+    sWindow.position.set(0, 0.015, 0.118);
+    scanner.add(sWindow);
+    const sLed = new THREE.Mesh(assets.boxGeo, mat(0x22c55e, 0.4, 0, 0x22c55e, 0.8));
+    sLed.scale.set(0.02, 0.012, 0.02);
+    sLed.position.set(0.045, 0.02, 0.03);
+    scanner.add(sLed);
+    const scannerTip = new THREE.Object3D();
+    scannerTip.position.set(0, 0.015, 0.13);
+    scanner.add(scannerTip);
+    const itemsGroup = new THREE.Group();
+    group.add(itemsGroup);
+    checkoutFx = {
+      group,
+      storeParent,
+      itemsGroup,
+      scanner,
+      scannerTip,
+      scannerArm: null,
+      displayCtx,
+      displayTex,
+      mats,
+      mat,
+      lastItemWorld: new THREE.Vector3(),
+      hasLastItem: false,
+    };
+    attachCashierScanner(checkoutFx, npc);
+    drawCheckoutDisplay('idle', undefined, 0);
+  };
+  const addScannedItemToCounter = (id: ItemId, index: number) => {
+    if (!checkoutFx) return;
+    const model = buildStoreItemModel(assets, id, checkoutFx.mat, heldModelGeos);
+    model.scale.setScalar(1.05);
+    model.rotation.y = (((index * 37) % 11) - 5) * 0.09;
+    const bounds = new THREE.Box3().setFromObject(model);
+    const col = index % 4;
+    const row = Math.floor(index / 4);
+    model.position.set(-9.47 + col * 0.21, CASHIER_COUNTER_TOP_Y - bounds.min.y + 0.005, -9.76 + row * 0.19);
+    checkoutFx.itemsGroup.add(model);
+    checkoutFx.group.updateMatrixWorld(true);
+    model.getWorldPosition(checkoutFx.lastItemWorld);
+    checkoutFx.hasLastItem = true;
+  };
+  const scanNextBasketItem = () => {
+    const id = basketItems.shift();
+    if (!id) return;
+    const def = STORE_ITEMS[id];
+    checkoutScanned.push(id);
+    syncBasketVisuals();
+    addScannedItemToCounter(id, checkoutScanned.length - 1);
+    const total = checkoutTotal();
+    drawCheckoutDisplay('item', def, total);
+    audio.playScanBeep();
+    checkoutFlash = 0.34;
+    sim.eventToast = `Beep — ${def.name} $${def.price} · Total $${total}`;
+    sim.eventToastTimer = 1.5;
+  };
+  const abortCheckout = (returnToBasket: boolean) => {
+    if (returnToBasket && checkoutScanned.length > 0) basketItems.unshift(...checkoutScanned);
+    checkoutScanned.length = 0;
+    checkoutStage = 'idle';
+    checkoutTimer = 0;
+    checkoutFlash = 0;
+    checkoutThankTimer = 0;
+    clearCheckoutCounterItems();
+    if (checkoutFx) {
+      checkoutFx.scanner.visible = false;
+      drawCheckoutDisplay('idle', undefined, 0);
+    }
+    checkoutBeam.visible = false;
+    syncBasketVisuals();
+  };
+  const finishCheckoutScanning = () => {
+    const total = checkoutTotal();
+    if (sim.money < total) {
+      sim.eventToast = `Cashier: "Your total is $${total}. You only have $${Math.round(sim.money)} — I'll keep these in your basket."`;
+      sim.eventToastTimer = 3.6;
+      abortCheckout(true);
+      return;
+    }
+    const emptySlots = inventory.filter((s) => s === null).length;
+    if (emptySlots < checkoutScanned.length) {
+      sim.eventToast = `Cashier: "Your total is $${total}. Free up some hotbar slots first — need ${checkoutScanned.length}, have ${emptySlots}."`;
+      sim.eventToastTimer = 3.8;
+      abortCheckout(true);
+      return;
+    }
+    checkoutStage = 'pay';
+    drawCheckoutDisplay('pay', undefined, total);
+    sim.eventToast = `Cashier: "Your total is $${total}." Press E to pay.`;
+    sim.eventToastTimer = 3.2;
+  };
+  const payCheckout = () => {
+    const total = checkoutTotal();
+    if (sim.money < total) {
+      sim.eventToast = `Need $${total} to pay (you have $${Math.round(sim.money)}).`;
+      sim.eventToastTimer = 3.0;
+      return;
+    }
+    const emptySlots = inventory.filter((s) => s === null).length;
+    if (emptySlots < checkoutScanned.length) {
+      sim.eventToast = `Need ${checkoutScanned.length} open hotbar slots (you have ${emptySlots}).`;
+      sim.eventToastTimer = 3.0;
+      return;
+    }
+    const boughtCount = checkoutScanned.length;
+    sim.money -= total;
+    for (const id of checkoutScanned) {
+      const slotIdx = inventory.findIndex((s) => s === null);
+      if (slotIdx !== -1) inventory[slotIdx] = { id };
+    }
+    checkoutScanned.length = 0;
+    checkoutStage = 'idle';
+    checkoutTimer = 0;
+    checkoutFlash = 0;
+    clearBasket();
+    clearCheckoutCounterItems();
+    if (checkoutFx) {
+      checkoutFx.scanner.visible = false;
+      drawCheckoutDisplay('paid', undefined, total);
+      checkoutThankTimer = 2.8;
+    }
+    audio.playRewardChime();
+    sim.eventToast = `Paid $${total} · Cashier: "Thank you, come back soon!" ${boughtCount} item${boughtCount === 1 ? '' : 's'} added to hotbar.`;
+    sim.eventToastTimer = 3.8;
+  };
+  const startCheckout = (marker: THREE.Object3D) => {
+    const npc = findCashierNpc();
+    ensureCheckoutFx(marker, npc);
+    if (!checkoutFx) return;
+    checkoutStage = 'scanning';
+    checkoutScanned.length = 0;
+    checkoutTimer = 0.6;
+    checkoutFlash = 0;
+    checkoutThankTimer = 0;
+    clearCheckoutCounterItems();
+    checkoutFx.scanner.visible = true;
+    drawCheckoutDisplay('scan', undefined, 0);
+    audio.unlock();
+    sim.eventToast = `Cashier: "Let's get you rung up!" · Scanning ${basketItems.length} item${basketItems.length === 1 ? '' : 's'}…`;
+    sim.eventToastTimer = 2.2;
+  };
+  const resetCheckout = () => {
+    checkoutScanned.length = 0;
+    checkoutStage = 'idle';
+    checkoutTimer = 0;
+    checkoutFlash = 0;
+    checkoutThankTimer = 0;
+    dropCheckoutFx();
+  };
+  const updateCheckout = (dt: number) => {
+    // Drop counter props if the Quick Mart chunk unloaded
+    if (checkoutFx && !storeFxInScene(checkoutFx)) {
+      if (checkoutScanned.length > 0) basketItems.unshift(...checkoutScanned);
+      checkoutScanned.length = 0;
+      checkoutStage = 'idle';
+      checkoutTimer = 0;
+      checkoutFlash = 0;
+      checkoutThankTimer = 0;
+      dropCheckoutFx();
+      syncBasketVisuals();
+    }
+    // Cancel the checkout if the player walks away from the register
+    if (checkoutStage !== 'idle') {
+      const cashierIt = interactables.find((i) => i.kind === 'cashier' && !!i.marker.parent);
+      let away = !foot.active || !cashierIt;
+      if (!away && cashierIt) {
+        cashierIt.marker.getWorldPosition(checkoutVecA);
+        if (Math.hypot(checkoutVecA.x - foot.x, checkoutVecA.z - foot.z) > 4.6) away = true;
+      }
+      if (away) {
+        const hadScanned = checkoutScanned.length > 0;
+        abortCheckout(foot.active);
+        if (foot.active && hadScanned) {
+          sim.eventToast = 'Checkout cancelled — items returned to your basket.';
+          sim.eventToastTimer = 2.4;
+        }
+        return;
+      }
+    }
+    if (checkoutThankTimer > 0) {
+      checkoutThankTimer -= dt;
+      if (checkoutThankTimer <= 0 && checkoutStage === 'idle' && checkoutFx) {
+        drawCheckoutDisplay('idle', undefined, 0);
+      }
+    }
+    if (checkoutFlash > 0) checkoutFlash = Math.max(0, checkoutFlash - dt);
+    if (checkoutStage === 'scanning' && checkoutFx) {
+      checkoutTimer -= dt;
+      if (checkoutTimer <= 0) {
+        if (basketItems.length > 0) {
+          scanNextBasketItem();
+          checkoutTimer = CHECKOUT_SCAN_TIME;
+        } else {
+          finishCheckoutScanning();
+        }
+      }
+    }
+    // Red scanner laser flashes to the item being scanned
+    if (checkoutFlash > 0 && checkoutFx && checkoutFx.hasLastItem && checkoutFx.scanner.visible && checkoutFx.scannerArm) {
+      checkoutFx.scannerTip.getWorldPosition(checkoutVecA);
+      checkoutVecB.copy(checkoutFx.lastItemWorld);
+      checkoutVecB.y += 0.06;
+      checkoutVecDir.subVectors(checkoutVecB, checkoutVecA);
+      const beamLen = checkoutVecDir.length();
+      if (beamLen > 0.03) {
+        checkoutBeam.visible = true;
+        checkoutBeam.position.copy(checkoutVecA).add(checkoutVecB).multiplyScalar(0.5);
+        checkoutVecDir.multiplyScalar(1 / beamLen);
+        checkoutBeam.quaternion.setFromUnitVectors(checkoutUpVec, checkoutVecDir);
+        checkoutBeam.scale.set(0.009, beamLen, 0.009);
+        checkoutBeamMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(performance.now() * 0.045));
+      } else {
+        checkoutBeam.visible = false;
+      }
+    } else if (checkoutBeam.visible) {
+      checkoutBeam.visible = false;
     }
   };
   const getFocusX = () => (foot.active ? foot.x : sim.x);
@@ -2705,6 +3394,7 @@ export function mountRoadTripEngine(
     inventory.fill(null);
     equippedSlot = -1;
     clearBasket();
+    resetCheckout();
     sprinklers.length = 0;
     porchFlags.length = 0;
     chimneys.length = 0;
@@ -4538,7 +5228,30 @@ export function mountRoadTripEngine(
           const greet = distSq < 64;
           const shift = Math.sin(windTime * 0.7 + ph);
           npc.mesh.position.y = baseY + Math.abs(shift) * 0.012;
-          if (greet) {
+          const atThisRegister = checkoutFx !== null && checkoutFx.scannerArm === npc.rightArm;
+          if (atThisRegister && checkoutStage === 'scanning') {
+            // Sweeps the handheld scanner over the groceries on the counter
+            npc.mesh.rotation.y = Math.atan2(dx, dz);
+            npc.head.rotation.y = Math.sin(windTime * 3.2 + ph) * 0.14;
+            npc.head.rotation.x = 0.42;
+            npc.rightArm.rotation.x = -1.02 + Math.sin(windTime * 5.2 + ph * 2.0) * 0.1;
+            npc.rightArm.rotation.z = 0.32 + Math.sin(windTime * 2.6 + ph) * 0.18;
+            if (npc.leftArm) {
+              npc.leftArm.rotation.x = -0.72 + Math.sin(windTime * 4.1 + ph) * 0.1;
+              npc.leftArm.rotation.z = -0.2;
+            }
+          } else if (atThisRegister && checkoutStage === 'pay') {
+            // Waits at the register for the customer to pay
+            npc.mesh.rotation.y = Math.atan2(dx, dz);
+            npc.head.rotation.y = Math.sin(windTime * 1.0 + ph) * 0.1;
+            npc.head.rotation.x = 0.14;
+            npc.rightArm.rotation.x = -0.6 + Math.sin(windTime * 1.3 + ph) * 0.05;
+            npc.rightArm.rotation.z = 0.12;
+            if (npc.leftArm) {
+              npc.leftArm.rotation.x = -0.5;
+              npc.leftArm.rotation.z = -0.1;
+            }
+          } else if (greet) {
             npc.mesh.rotation.y = Math.atan2(dx, dz);
             npc.head.rotation.y = Math.sin(windTime * 1.2 + ph) * 0.14;
             npc.head.rotation.x = Math.sin(windTime * 1.8 + ph) * 0.08;
@@ -4821,6 +5534,9 @@ export function mountRoadTripEngine(
           }
         }
       }
+
+      // Cashier scanning, payment prompts and the counter price display
+      updateCheckout(dt);
 
       // Rare suburban neighbor events: gentle animations & celebratory rescues
       if (sim.eventToastTimer > 0) {
@@ -5615,10 +6331,17 @@ export function mountRoadTripEngine(
                   : 'Put back shopping basket'
                 : 'Grab shopping basket';
             } else if (nearIt.it.kind === 'cashier') {
-              interactPrompt =
-                basketItems.length > 0
-                  ? `Checkout basket (${basketItems.length} item${basketItems.length === 1 ? '' : 's'} · $${basketTotal()})`
-                  : 'Grab food from shelves to buy';
+              if (checkoutStage === 'scanning') {
+                const scanningTotal = checkoutScanned.length + basketItems.length;
+                interactPrompt = `Cashier is scanning… (${checkoutScanned.length}/${scanningTotal})`;
+              } else if (checkoutStage === 'pay') {
+                interactPrompt = `Pay $${checkoutTotal()} at register`;
+              } else {
+                interactPrompt =
+                  basketItems.length > 0
+                    ? `Checkout basket (${basketItems.length} item${basketItems.length === 1 ? '' : 's'} · $${basketTotal()})`
+                    : 'Grab food from shelves to buy';
+              }
             } else if (nearIt.it.kind === 'mart_item' && nearIt.it.itemId) {
               const def = STORE_ITEMS[nearIt.it.itemId];
               interactPrompt = hasBasket
@@ -5749,8 +6472,9 @@ export function mountRoadTripEngine(
         return true;
       }
       if (Math.hypot(foot.x - sim.x, foot.z - sim.z) <= 5.5) {
-        if (hasBasket || basketItems.length > 0) {
-          const hadUnpaid = basketItems.length;
+        if (hasBasket || basketItems.length > 0 || checkoutStage !== 'idle') {
+          const hadUnpaid = basketItems.length + checkoutScanned.length;
+          if (checkoutStage !== 'idle') abortCheckout(false);
           clearBasket();
           if (hadUnpaid > 0) {
             sim.eventToast = `Left ${hadUnpaid} unpaid item${hadUnpaid === 1 ? '' : 's'} at Quick Mart.`;
@@ -5960,33 +6684,21 @@ export function mountRoadTripEngine(
           return true;
         }
         if (near.it.kind === 'cashier') {
+          if (checkoutStage === 'scanning') {
+            sim.eventToast = 'Cashier: "One moment — still scanning your items!"';
+            sim.eventToastTimer = 2.2;
+            return true;
+          }
+          if (checkoutStage === 'pay') {
+            payCheckout();
+            return true;
+          }
           if (basketItems.length === 0) {
             sim.eventToast = 'Cashier: "Grab any snacks or drinks you want and bring them here!"';
             sim.eventToastTimer = 3.0;
             return true;
           }
-          const total = basketTotal();
-          if (sim.money < total) {
-            sim.eventToast = `Need $${total} to buy your basket (you have $${sim.money}).`;
-            sim.eventToastTimer = 3.0;
-            return true;
-          }
-          const emptySlots = inventory.filter((s) => s === null).length;
-          if (emptySlots < basketItems.length) {
-            sim.eventToast = `Need ${basketItems.length} open hotbar slots (you have ${emptySlots}).`;
-            sim.eventToastTimer = 3.0;
-            return true;
-          }
-          sim.money -= total;
-          const boughtCount = basketItems.length;
-          for (const id of basketItems) {
-            const slotIdx = inventory.findIndex((s) => s === null);
-            if (slotIdx !== -1) inventory[slotIdx] = { id };
-          }
-          clearBasket();
-          audio.playRewardChime();
-          sim.eventToast = `Paid $${total} at Quick Mart · ${boughtCount} item${boughtCount === 1 ? '' : 's'} added to hotbar!`;
-          sim.eventToastTimer = 3.4;
+          startCheckout(near.it.marker);
           return true;
         }
         if (near.it.kind === 'pump') {
