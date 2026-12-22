@@ -31,6 +31,7 @@ import {
   addHollowAwning,
   buildHollowShell,
   buildShopInterior,
+  getShopNpcSpots,
   type HollowInfo,
   type ShopKind,
   type ShopSpec,
@@ -84,6 +85,96 @@ function sharedStdMat(
     sharedStdMatCache.set(key, m);
     sharedMats?.add(m);
   }
+  return m;
+}
+const CURVE_LOT_CORNER_R = 1.3; // matches inner curved sidewalk inner radius
+interface CurveLotCut {
+  dx: number;
+  dz: number;
+  px: number;
+  pz: number;
+}
+/** Lot corners that face into the inside of a curved road node need a rounded cut to match the inner curved sidewalk. */
+function getCurveLotCuts(bx: number, bz: number): CurveLotCut[] {
+  const cuts: CurveLotCut[] = [];
+  const nodes: readonly [number, number, number, number][] = [
+    [bx, bz, -1, -1],
+    [bx + 1, bz, 1, -1],
+    [bx, bz + 1, -1, 1],
+    [bx + 1, bz + 1, 1, 1],
+  ];
+  for (const [ngx, ngz, dx, dz] of nodes) {
+    const nm = getCellRoadMask(ngx, ngz);
+    const perp =
+      nm.armCount === 2 &&
+      ((nm.nodeN && nm.nodeE) ||
+        (nm.nodeN && nm.nodeW) ||
+        (nm.nodeS && nm.nodeE) ||
+        (nm.nodeS && nm.nodeW));
+    if (!perp) continue;
+    const sx = nm.nodeE ? 1 : -1;
+    const sz = nm.nodeS ? 1 : -1;
+    const insideGx = ngx + (sx > 0 ? 0 : -1);
+    const insideGz = ngz + (sz > 0 ? 0 : -1);
+    if (insideGx !== bx || insideGz !== bz) continue;
+    cuts.push({
+      dx,
+      dz,
+      px: dx * (LOT_HALF - CURVE_LOT_CORNER_R),
+      pz: dz * (LOT_HALF - CURVE_LOT_CORNER_R),
+    });
+  }
+  return cuts;
+}
+const lotShapeGeoCache = new Map<string, THREE.BufferGeometry>();
+/** Flat-topped lot slab with rounded concave corners matching curved inner sidewalks. */
+function getRoundedLotGeo(half: number, cuts: CurveLotCut[]): THREE.BufferGeometry {
+  const key = `${half}:${cuts
+    .map((c) => `${c.dx},${c.dz}`)
+    .sort()
+    .join(';')}`;
+  let geo = lotShapeGeoCache.get(key);
+  if (geo) return geo;
+  const pts: [number, number][] = [];
+  const seq: readonly [number, number][] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  for (const [dx, dz] of seq) {
+    const cut = cuts.find((c) => c.dx === dx && c.dz === dz);
+    if (!cut) {
+      pts.push([dx * half, dz * half]);
+      continue;
+    }
+    const ax = cut.px;
+    const az = dz * half;
+    const bx2 = dx * half;
+    const bz2 = cut.pz;
+    const a0 = Math.atan2(az - cut.pz, ax - cut.px);
+    let da = Math.atan2(bz2 - cut.pz, bx2 - cut.px) - a0;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    const steps = 10;
+    for (let i = 0; i <= steps; i++) {
+      const a = a0 + (da * i) / steps;
+      pts.push([cut.px + Math.cos(a) * CURVE_LOT_CORNER_R, cut.pz + Math.sin(a) * CURVE_LOT_CORNER_R]);
+    }
+  }
+  const shape = new THREE.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+  shape.closePath();
+  geo = new THREE.ExtrudeGeometry(shape, { depth: 0.18, bevelEnabled: false });
+  geo.rotateX(Math.PI / 2);
+  lotShapeGeoCache.set(key, geo);
+  return geo;
+}
+function makeLotMesh(half: number, cuts: CurveLotCut[], mat: THREE.Material): THREE.Mesh | null {
+  if (cuts.length === 0) return null;
+  const m = new THREE.Mesh(getRoundedLotGeo(half, cuts), mat);
+  m.position.y = 0.18;
   return m;
 }
 const signFaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -2963,10 +3054,15 @@ export function createChunk(
     const h1 = blockHash(gx, gz, 29);
     const h2 = blockHash(gx, gz, 47);
 
-    const urbanLot = new THREE.Mesh(boxGeo, matCityPlaza);
-    urbanLot.scale.set(LOT_HALF * 2, 0.18, LOT_HALF * 2);
-    urbanLot.position.set(0, 0.09, 0);
-    parent.add(urbanLot);
+    const urbanLot = makeLotMesh(LOT_HALF, getCurveLotCuts(gx, gz), matCityPlaza);
+    if (urbanLot) {
+      parent.add(urbanLot);
+    } else {
+      const lotBox = new THREE.Mesh(boxGeo, matCityPlaza);
+      lotBox.scale.set(LOT_HALF * 2, 0.18, LOT_HALF * 2);
+      lotBox.position.set(0, 0.09, 0);
+      parent.add(lotBox);
+    }
 
     const archetype = Math.floor(h0 * 7);
     // Buildings grow taller toward downtown and step down toward the city edges
@@ -5404,7 +5500,23 @@ export function createChunk(
         const bH = s.h + extraFloors * 3.6;
         // SUNRISE BAKERY and BEAN & BREW CAFE get walk-in interiors
         const hollowKind: ShopKind | null =
-          s.name === 'SUNRISE\nBAKERY' ? 'bakery' : s.name === 'BEAN &\nBREW CAFE' ? 'cafe' : null;
+          s.name === 'SUNRISE\nBAKERY'
+            ? 'bakery'
+            : s.name === 'BEAN &\nBREW CAFE'
+              ? 'cafe'
+              : s.name === 'PIXEL\nARCADE'
+                ? 'arcade'
+                : s.name === 'ACE\nHARDWARE'
+                  ? 'hardware'
+                  : s.name === 'FRESH\nMARKET'
+                    ? 'market'
+                    : s.name === 'CHAPTER\nBOOKS'
+                      ? 'books'
+                      : s.name === 'CLASSIC\nBARBER'
+                        ? 'barber'
+                        : s.name === 'VINYL &\nMUSIC'
+                          ? 'vinyl'
+                          : null;
         const shopWorld: ShopWorld = {
           parent,
           colliders,
@@ -5458,12 +5570,9 @@ export function createChunk(
           } else {
             finishShopInterior();
           }
-          // Browsing customers inside (clear of door path, counter and tables)
-          if (hollowKind === 'bakery') {
-            addStaticPerson(s.x + 1.8, s.z + 1.8, 2.6, 2, false, 0.25, 'wait');
-          } else {
-            addStaticPerson(s.x + 0.6, s.z - 2.2, 2.4, 4, false, 0.25, 'wait');
-            addStaticPerson(s.x - 3.4, s.z - 4.5, 0, 3, false, 0.25, 'wait');
+          // Browsing customers / staff inside (clear of door path, counters and tables)
+          for (const spot of getShopNpcSpots(hollowKind, s as ShopSpec, hollowInfo)) {
+            addStaticPerson(spot.x, spot.z, spot.rot, spot.style, false, 0.25, 'wait');
           }
         } else {
           addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
@@ -5653,7 +5762,23 @@ export function createChunk(
         const bH = s.h + extraFloors * 3.6;
         // SUNRISE BAKERY and BEAN & BREW CAFE get walk-in interiors
         const hollowKind: ShopKind | null =
-          s.name === 'SUNRISE\nBAKERY' ? 'bakery' : s.name === 'BEAN &\nBREW CAFE' ? 'cafe' : null;
+          s.name === 'SUNRISE\nBAKERY'
+            ? 'bakery'
+            : s.name === 'BEAN &\nBREW CAFE'
+              ? 'cafe'
+              : s.name === 'PIXEL\nARCADE'
+                ? 'arcade'
+                : s.name === 'ACE\nHARDWARE'
+                  ? 'hardware'
+                  : s.name === 'FRESH\nMARKET'
+                    ? 'market'
+                    : s.name === 'CHAPTER\nBOOKS'
+                      ? 'books'
+                      : s.name === 'CLASSIC\nBARBER'
+                        ? 'barber'
+                        : s.name === 'VINYL &\nMUSIC'
+                          ? 'vinyl'
+                          : null;
         const shopWorld: ShopWorld = {
           parent,
           colliders,
@@ -5707,12 +5832,9 @@ export function createChunk(
           } else {
             finishShopInterior();
           }
-          // Browsing customers inside (clear of door path, counter and tables)
-          if (hollowKind === 'bakery') {
-            addStaticPerson(s.x + 1.8, s.z + 1.8, 2.6, 2, false, 0.25, 'wait');
-          } else {
-            addStaticPerson(s.x + 0.6, s.z - 2.2, 2.4, 4, false, 0.25, 'wait');
-            addStaticPerson(s.x - 3.4, s.z - 4.5, 0, 3, false, 0.25, 'wait');
+          // Browsing customers / staff inside (clear of door path, counters and tables)
+          for (const spot of getShopNpcSpots(hollowKind, s as ShopSpec, hollowInfo)) {
+            addStaticPerson(spot.x, spot.z, spot.rot, spot.style, false, 0.25, 'wait');
           }
         } else {
           addShopFrontDetails(s.x, s.z, s.w, s.d, s.facingSouth, s.awn1, s.awn2, s.items);
@@ -6563,6 +6685,14 @@ export function createChunk(
       );
       innerCurb.position.set(curvePivotX, 0.145, curvePivotZ);
       group.add(innerCurb);
+      // Raised lawn fill outside the outer curved sidewalk so the ground meets the sidewalk
+      // at lot height with no sunken wedge or floating edge around the outside of the bend.
+      const outerLawnFill = new THREE.Mesh(
+        createHorizontalArcGeo(CURVE_OUTER_R + SIDEWALK_WIDTH, CURVE_OUTER_R + 13.5, arcStart, arcEnd, 0.175, 32),
+        matGrass,
+      );
+      outerLawnFill.position.set(curvePivotX, 0.175, curvePivotZ);
+      group.add(outerLawnFill);
       return;
     }
 
@@ -6947,10 +7077,15 @@ export function createChunk(
   }
 
   if (biome === 'suburbs') {
-    const grassLot = new THREE.Mesh(boxGeo, matGrass);
-    grassLot.scale.set(LOT_HALF * 2, 0.18, LOT_HALF * 2);
-    grassLot.position.set(0, 0.09, 0);
-    group.add(grassLot);
+    const grassLot = makeLotMesh(LOT_HALF, getCurveLotCuts(gx, gz), matGrass);
+    if (grassLot) {
+      group.add(grassLot);
+    } else {
+      const lotBox = new THREE.Mesh(boxGeo, matGrass);
+      lotBox.scale.set(LOT_HALF * 2, 0.18, LOT_HALF * 2);
+      lotBox.position.set(0, 0.09, 0);
+      group.add(lotBox);
+    }
 
     const hasNorthRoad = mask.hasWestEdge;
     const hasSouthRoad = bottomEwActive;
