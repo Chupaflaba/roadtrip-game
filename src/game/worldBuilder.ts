@@ -4313,6 +4313,190 @@ export function createChunk(
         }
       }
 
+      // ---- Detailed Quick Mart interior models ----
+      const martMatCache = new Map<string, THREE.MeshStandardMaterial>();
+      const martMat = (
+        key: string,
+        color: number,
+        opts?: { roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number },
+      ) => {
+        let m = martMatCache.get(key);
+        if (!m) {
+          m = new THREE.MeshStandardMaterial({
+            color,
+            roughness: opts?.roughness ?? 0.6,
+            metalness: opts?.metalness ?? 0,
+            emissive: opts?.emissive ?? 0x000000,
+            emissiveIntensity: opts?.emissive !== undefined ? (opts.emissiveIntensity ?? 0.4) : 0,
+          });
+          martMatCache.set(key, m);
+        }
+        return m;
+      };
+      const addPart = (
+        target: THREE.Object3D,
+        geo: THREE.BufferGeometry,
+        mat: THREE.Material,
+        sx: number,
+        sy: number,
+        sz: number,
+        x: number,
+        y: number,
+        z: number,
+        rx = 0,
+        ry = 0,
+        rz = 0,
+      ) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.scale.set(sx, sy, sz);
+        mesh.position.set(x, y, z);
+        mesh.rotation.set(rx, ry, rz);
+        target.add(mesh);
+        return mesh;
+      };
+      const donutGeo = new THREE.TorusGeometry(0.16, 0.074, 8, 14);
+      donutGeo.rotateX(Math.PI / 2);
+      const basketHandleGeo = new THREE.TorusGeometry(0.25, 0.03, 6, 12, Math.PI);
+      const drinkCols = [0xef4444, 0x3b82f6, 0x22c55e, 0xf97316, 0xeab308, 0x06b6d4, 0xec4899, 0x10b981];
+      const matBun = martMat('bun', 0xd99a4e, { roughness: 0.85 });
+      const matSausage = martMat('sausage', 0xa8451f, { roughness: 0.55 });
+      const matTortilla = martMat('tortilla', 0xe7c58f, { roughness: 0.85 });
+      const matCrust = martMat('crust', 0xd98c3f, { roughness: 0.8 });
+      const matCheese = martMat('cheese', 0xfbbf24, { roughness: 0.5 });
+      const matPepperoni = martMat('pep', 0xb91c1c, { roughness: 0.5 });
+      const matDough = martMat('dough', 0xd99a4e, { roughness: 0.8 });
+      const matMustard = martMat('mustard', 0xfacc15, { roughness: 0.5 });
+      const matShelfWhite = martMat('shelfWhite', 0xe2e8f0, { roughness: 0.5 });
+      const matPriceStrip = martMat('priceStrip', 0xfef08a, { roughness: 0.6 });
+      const matSteel = martMat('steel', 0xd4d4d8, { metalness: 0.7, roughness: 0.3 });
+      const paperCupMat = martMat('cupWhite', 0xf8fafc, { roughness: 0.55 });
+      const cupLidMat = martMat('cupLid', 0x1e293b, { roughness: 0.55 });
+
+      const buildBottle = (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        liquid: number,
+        label: number,
+        cap = 0xffffff,
+      ) => {
+        addPart(g, cylGeo, martMat(`liq-${liquid}`, liquid, { roughness: 0.22 }), 0.15, 0.56, 0.15, x, y + 0.28, z);
+        addPart(g, cylGeo, martMat(`lbl-${label}`, label, { roughness: 0.5 }), 0.16, 0.24, 0.16, x, y + 0.27, z);
+        addPart(g, cylGeo, martMat(`cap-${cap}`, cap, { roughness: 0.5 }), 0.075, 0.16, 0.075, x, y + 0.61, z);
+      };
+      const buildCan = (g: THREE.Object3D, x: number, y: number, z: number, body: number, band: number) => {
+        addPart(g, cylGeo, martMat(`can-${body}`, body, { roughness: 0.3, metalness: 0.55 }), 0.16, 0.4, 0.16, x, y + 0.2, z);
+        addPart(g, cylGeo, martMat(`canband-${band}`, band, { roughness: 0.35, metalness: 0.35 }), 0.166, 0.13, 0.166, x, y + 0.21, z);
+        addPart(g, cylGeo, martMat('cantop', 0xd4d4d8, { roughness: 0.25, metalness: 0.8 }), 0.145, 0.03, 0.145, x, y + 0.405, z);
+      };
+      const buildCarton = (g: THREE.Object3D, x: number, y: number, z: number, body: number, accent: number) => {
+        addPart(g, boxGeo, martMat(`ctn-${body}`, body, { roughness: 0.7 }), 0.24, 0.44, 0.24, x, y + 0.22, z);
+        addPart(g, boxGeo, martMat(`ctna-${accent}`, accent, { roughness: 0.6 }), 0.248, 0.2, 0.248, x, y + 0.22, z);
+        addPart(g, coneGeo, martMat(`ctn-${body}`, body), 0.26, 0.16, 0.26, x, y + 0.52, z, 0, Math.PI / 4, 0);
+      };
+      const buildBag = (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        body: number,
+        accent: number,
+        ry = 0,
+      ) => {
+        const bag = new THREE.Group();
+        bag.position.set(x, y + 0.28, z);
+        bag.rotation.y = ry;
+        const bagMat = martMat(`bag-${body}`, body, { roughness: 0.45 });
+        addPart(bag, sphereGeo, bagMat, 0.42, 0.52, 0.22, 0, 0, 0);
+        addPart(bag, boxGeo, bagMat, 0.34, 0.08, 0.08, 0, 0.26, 0);
+        addPart(bag, boxGeo, bagMat, 0.34, 0.08, 0.08, 0, -0.26, 0);
+        addPart(bag, boxGeo, martMat(`baga-${accent}`, accent, { roughness: 0.5 }), 0.3, 0.17, 0.235, 0, -0.02, 0.005);
+        addPart(bag, cylGeo, martMat('baglogo', 0xffffff, { roughness: 0.5 }), 0.12, 0.02, 0.12, 0, 0.11, 0.115, Math.PI / 2, 0, 0);
+        g.add(bag);
+      };
+      const buildBar = (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        body: number,
+        accent: number,
+        ry = 0,
+      ) => {
+        const bar = new THREE.Group();
+        bar.position.set(x, y + 0.11, z);
+        bar.rotation.y = ry;
+        addPart(bar, boxGeo, martMat(`bar-${body}`, body, { roughness: 0.45 }), 0.36, 0.16, 0.17, 0, 0, 0);
+        addPart(bar, boxGeo, martMat(`bara-${accent}`, accent, { roughness: 0.45 }), 0.2, 0.166, 0.176, 0, 0, 0);
+        addPart(bar, boxGeo, martMat('barfoil', 0xd4d4d8, { metalness: 0.6, roughness: 0.35 }), 0.05, 0.14, 0.15, 0.18, 0, 0);
+        addPart(bar, boxGeo, matSteel, 0.05, 0.14, 0.15, -0.18, 0, 0);
+        g.add(bar);
+      };
+      const buildDonut = (g: THREE.Object3D, x: number, y: number, z: number, icing: number) => {
+        addPart(g, donutGeo, matDough, 0.72, 0.72, 0.72, x, y + 0.05, z);
+        addPart(g, donutGeo, martMat(`icing-${icing}`, icing, { roughness: 0.45 }), 0.74, 0.4, 0.74, x, y + 0.085, z);
+      };
+      const buildHotDog = (g: THREE.Object3D, x: number, y: number, z: number, ry = 0) => {
+        const hd = new THREE.Group();
+        hd.position.set(x, y, z);
+        hd.rotation.y = ry;
+        addPart(hd, cylGeo, matBun, 0.21, 0.86, 0.21, 0, 0.1, 0, Math.PI / 2, 0, 0);
+        addPart(hd, sphereGeo, matBun, 0.21, 0.21, 0.2, 0, 0.1, 0.43);
+        addPart(hd, sphereGeo, matBun, 0.21, 0.21, 0.2, 0, 0.1, -0.43);
+        addPart(hd, cylGeo, matSausage, 0.11, 0.96, 0.11, 0, 0.195, 0, Math.PI / 2, 0, 0);
+        addPart(hd, sphereGeo, matSausage, 0.11, 0.11, 0.1, 0, 0.195, 0.48);
+        addPart(hd, sphereGeo, matSausage, 0.11, 0.11, 0.1, 0, 0.195, -0.48);
+        for (let mz = -0.27; mz <= 0.28; mz += 0.27) {
+          addPart(hd, boxGeo, matMustard, 0.045, 0.025, 0.2, 0, 0.255, mz, 0, mz === 0 ? 0.5 : -0.5, 0);
+        }
+        g.add(hd);
+      };
+      const buildPizza = (g: THREE.Object3D, x: number, y: number, z: number, r: number) => {
+        addPart(g, cylGeo, matCrust, r * 2, 0.07, r * 2, x, y + 0.035, z);
+        addPart(g, cylGeo, martMat('sauce', 0xdc2626, { roughness: 0.6 }), r * 1.86, 0.05, r * 1.86, x, y + 0.068, z);
+        addPart(g, cylGeo, matCheese, r * 1.74, 0.055, r * 1.74, x, y + 0.082, z);
+        for (let pi = 0; pi < 7; pi++) {
+          const a = (pi / 7) * Math.PI * 2;
+          addPart(g, cylGeo, matPepperoni, r * 0.32, 0.035, r * 0.32, x + Math.cos(a) * r * 0.56, y + 0.115, z + Math.sin(a) * r * 0.56);
+        }
+      };
+      const buildBurrito = (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        ry = 0,
+        foil = 0xcbd5e1,
+      ) => {
+        const b = new THREE.Group();
+        b.position.set(x, y + 0.115, z);
+        b.rotation.y = ry;
+        addPart(b, cylGeo, matTortilla, 0.21, 0.5, 0.21, 0, 0, 0, Math.PI / 2, 0, 0);
+        addPart(b, sphereGeo, matTortilla, 0.21, 0.21, 0.16, 0, 0, 0.24);
+        addPart(b, sphereGeo, matTortilla, 0.21, 0.21, 0.16, 0, 0, -0.24);
+        addPart(b, cylGeo, martMat(`foil-${foil}`, foil, { metalness: 0.65, roughness: 0.3 }), 0.225, 0.24, 0.225, 0, 0, 0.02, Math.PI / 2, 0, 0);
+        addPart(b, cylGeo, martMat('burfill', 0xf97316, { roughness: 0.6 }), 0.11, 0.04, 0.11, 0, 0, 0.33, Math.PI / 2, 0, 0);
+        g.add(b);
+      };
+      const buildIceCreamBar = (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        ry: number,
+        body: number,
+        dip: number,
+      ) => {
+        const bar = new THREE.Group();
+        bar.position.set(x, y + 0.03, z);
+        bar.rotation.y = ry;
+        addPart(bar, boxGeo, martMat(`icebar-${body}`, body, { roughness: 0.4 }), 0.18, 0.055, 0.34, 0, 0, 0);
+        addPart(bar, boxGeo, martMat(`icedip-${dip}`, dip, { roughness: 0.4 }), 0.186, 0.06, 0.15, 0, 0, 0.08);
+        addPart(bar, boxGeo, martMat('icestick', 0xe7c58f, { roughness: 0.8 }), 0.05, 0.03, 0.16, 0, 0, 0.24);
+        g.add(bar);
+      };
+
       // ---- 1. Checkout Counter, POS Registers, Backwall Rack & Animated Cashier (front-left) ----
       const counterBase = new THREE.Mesh(boxGeo, matMartSlate);
       counterBase.scale.set(7.6, 1.05, 1.45);
@@ -4334,52 +4518,85 @@ export function createChunk(
       counterWingTop.position.set(-12.7, floorY + 1.12, -11.4);
       parent.add(counterWingTop);
 
-      // Dual POS cash registers with glowing angled screens + card readers + impulse candy rack
+      // Counter front wood slats, kick plate and green accent strip
+      for (let cs = 0; cs < 9; cs++) {
+        addPart(parent, boxGeo, martMat('counterSlat', 0x8a5a2b, { roughness: 0.8 }), 0.08, 0.82, 0.05, -12.95 + cs * 0.8, floorY + 0.55, -8.865);
+      }
+      addPart(parent, boxGeo, matMartGreen, 7.92, 0.12, 0.08, -9.6, floorY + 1.06, -8.86);
+      addPart(parent, boxGeo, matStationDark, 7.94, 0.14, 0.08, -9.6, floorY + 0.09, -8.86);
+
+      // Dual POS cash registers: drawer, angled UI screen, keypad, receipt printer and card reader
       for (const regX of [-11.2, -7.8]) {
-        const drawer = new THREE.Mesh(boxGeo, matStationDark);
-        drawer.scale.set(0.75, 0.22, 0.65);
-        drawer.position.set(regX, floorY + 1.3, -9.55);
-        parent.add(drawer);
-        const monitor = new THREE.Mesh(boxGeo, matStationDark);
-        monitor.scale.set(0.55, 0.45, 0.08);
-        monitor.position.set(regX, floorY + 1.68, -9.45);
-        monitor.rotation.x = -0.25;
-        parent.add(monitor);
-        const screen = new THREE.Mesh(boxGeo, matNeonCyan);
-        screen.scale.set(0.46, 0.34, 0.04);
-        screen.position.set(regX, floorY + 1.68, -9.5);
-        screen.rotation.x = -0.25;
-        parent.add(screen);
-        const cardPad = new THREE.Mesh(boxGeo, matStationDark);
-        cardPad.scale.set(0.24, 0.18, 0.26);
-        cardPad.position.set(regX + 0.68, floorY + 1.28, -9.15);
-        parent.add(cardPad);
+        const reg = new THREE.Group();
+        reg.position.set(regX, floorY + 1.19, -9.55);
+        parent.add(reg);
+        addPart(reg, boxGeo, matStationDark, 0.86, 0.2, 0.66, 0, 0.1, 0);
+        addPart(reg, boxGeo, martMat('regTrim', 0x475569, { roughness: 0.6 }), 0.88, 0.045, 0.68, 0, 0.022, 0);
+        addPart(reg, boxGeo, martMat('regBezel', 0x0f172a, { roughness: 0.6 }), 0.64, 0.5, 0.12, 0, 0.55, -0.16, -0.24, 0, 0);
+        addPart(reg, boxGeo, matNeonCyan, 0.54, 0.4, 0.04, 0, 0.558, -0.1, -0.24, 0, 0);
+        addPart(reg, boxGeo, martMat('regUiBar', 0x0369a1, { roughness: 0.4 }), 0.46, 0.07, 0.03, 0, 0.67, -0.072, -0.24, 0, 0);
+        addPart(reg, boxGeo, martMat('regUiGreen', 0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.5, roughness: 0.4 }), 0.2, 0.12, 0.03, -0.12, 0.5, -0.085, -0.24, 0, 0);
+        addPart(reg, boxGeo, martMat('regUiRed', 0xef4444, { emissive: 0xb91c1c, emissiveIntensity: 0.5, roughness: 0.4 }), 0.2, 0.12, 0.03, 0.12, 0.5, -0.085, -0.24, 0, 0);
+        addPart(reg, boxGeo, martMat('regKeySlab', 0x1e293b, { roughness: 0.7 }), 0.52, 0.1, 0.34, 0, 0.24, 0.3, -0.4, 0, 0);
+        for (let kx = 0; kx < 4; kx++) {
+          for (let kz = 0; kz < 2; kz++) {
+            addPart(reg, boxGeo, martMat('regKey', 0xe2e8f0, { roughness: 0.5 }), 0.09, 0.035, 0.09, -0.18 + kx * 0.12, 0.3, 0.215 + kz * 0.115, -0.4, 0, 0);
+          }
+        }
+        // Receipt printer with a paper slip
+        addPart(reg, boxGeo, matStationDark, 0.22, 0.2, 0.26, 0.52, 0.22, -0.12);
+        addPart(reg, boxGeo, martMat('receiptPaper', 0xf8fafc, { roughness: 0.7 }), 0.14, 0.18, 0.03, 0.52, 0.35, -0.11, -0.15, 0, 0);
+        // Card reader on a small base, facing the customer
+        const reader = new THREE.Group();
+        reader.position.set(regX + 0.72, floorY + 1.19, -9.12);
+        parent.add(reader);
+        addPart(reader, boxGeo, matStationDark, 0.3, 0.06, 0.34, 0, 0.03, 0);
+        addPart(reader, boxGeo, martMat('readerBody', 0x111827, { roughness: 0.6 }), 0.24, 0.3, 0.1, 0, 0.2, -0.04, -0.35, 0, 0);
+        addPart(reader, boxGeo, martMat('readerScreen', 0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.4 }), 0.17, 0.1, 0.04, 0, 0.25, 0.02, -0.35, 0, 0);
+        addPart(reader, boxGeo, martMat('readerGreen', 0x22c55e, { roughness: 0.5 }), 0.05, 0.045, 0.045, -0.065, 0.13, 0.085, -0.35, 0, 0);
+        addPart(reader, boxGeo, martMat('readerRed', 0xef4444, { roughness: 0.5 }), 0.05, 0.045, 0.045, 0, 0.13, 0.085, -0.35, 0, 0);
+        addPart(reader, boxGeo, martMat('readerYellow', 0xfacc15, { roughness: 0.5 }), 0.05, 0.045, 0.045, 0.065, 0.13, 0.085, -0.35, 0, 0);
       }
-      // Impulse candy & gum shelves along the customer-facing front of the counter
+      // Impulse candy & gum rack on the customer-facing front of the counter
       const candyCols = [0xef4444, 0xfacc15, 0x3b82f6, 0x22c55e, 0xf97316, 0xa855f7];
-      for (let ci = 0; ci < 6; ci++) {
-        const cMat = new THREE.MeshStandardMaterial({ color: candyCols[ci], roughness: 0.6 });
-        const box = new THREE.Mesh(boxGeo, cMat);
-        box.scale.set(0.72, 0.3, 0.26);
-        box.position.set(-11.8 + ci * 0.92, floorY + 0.85, -8.8);
-        parent.add(box);
+      const candyAccents = [0xfef08a, 0xb91c1c, 0xdbeafe, 0xdcfce7, 0xffedd5, 0xfae8ff];
+      const impulseRack = new THREE.Group();
+      impulseRack.position.set(-9.6, floorY, -8.82);
+      parent.add(impulseRack);
+      addPart(impulseRack, boxGeo, matStationDark, 5.9, 1.0, 0.14, 0, 0.52, 0);
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = 0.16 + tier * 0.3;
+        addPart(impulseRack, boxGeo, matShelfWhite, 5.72, 0.05, 0.28, 0, ty, 0.12);
+        addPart(impulseRack, boxGeo, matPriceStrip, 5.72, 0.05, 0.03, 0, ty + 0.05, 0.255);
+        for (let bi = 0; bi < 7; bi++) {
+          buildBar(impulseRack, -2.37 + bi * 0.79, ty + 0.03, 0.12, candyCols[(bi + tier) % 6], candyAccents[(bi + tier) % 6]);
+        }
       }
-      // Backwall tobacco/lottery/snack rack behind cashier
+      // Backwall product rack behind the cashier with shelves, snacks, cans and bottled drinks
       const backCab = new THREE.Mesh(boxGeo, matStationDark);
       backCab.scale.set(6.8, 2.55, 0.65);
       backCab.position.set(-9.2, floorY + 1.28, -12.95);
       backCab.userData.solid = { halfW: 3.45, halfD: 0.38 };
       parent.add(backCab);
+      addPart(parent, boxGeo, martMat('backCabTrim', 0x475569, { roughness: 0.6 }), 6.92, 0.12, 0.72, -9.2, floorY + 2.58, -12.95);
+      addPart(parent, boxGeo, martMat('backCabBase', 0x1e293b, { roughness: 0.7 }), 6.92, 0.16, 0.72, -9.2, floorY + 0.08, -12.95);
       for (let ry = 0; ry < 4; ry++) {
+        const shelfY = floorY + 0.42 + ry * 0.56;
+        addPart(parent, boxGeo, matShelfWhite, 6.5, 0.05, 0.42, -9.2, shelfY - 0.03, -12.48);
+        addPart(parent, boxGeo, matPriceStrip, 6.5, 0.055, 0.025, -9.2, shelfY - 0.005, -12.27);
         for (let rx = 0; rx < 8; rx++) {
-          const packMat = new THREE.MeshStandardMaterial({
-            color: candyCols[(rx + ry) % candyCols.length],
-            roughness: 0.65,
-          });
-          const pack = new THREE.Mesh(boxGeo, packMat);
-          pack.scale.set(0.58, 0.34, 0.18);
-          pack.position.set(-11.9 + rx * 0.78, floorY + 0.62 + ry * 0.56, -12.58);
-          parent.add(pack);
+          const px = -12.05 + rx * 0.81;
+          if (ry >= 2) {
+            const pMat = martMat(`pack-${candyCols[(rx + ry) % 6]}`, candyCols[(rx + ry) % 6], { roughness: 0.55 });
+            addPart(parent, boxGeo, pMat, 0.5, 0.36, 0.2, px, shelfY + 0.19, -12.46);
+            addPart(parent, boxGeo, martMat(`packLbl-${rx % 3}`, [0xffffff, 0xfef08a, 0x111827][rx % 3], { roughness: 0.6 }), 0.5, 0.08, 0.215, px, shelfY + 0.23, -12.46);
+          } else if (ry === 1) {
+            if (rx % 2 === 0) buildCan(parent, px, shelfY, -12.46, drinkCols[(rx + 2) % 8], 0xf8fafc);
+            else buildBottle(parent, px, shelfY, -12.46, drinkCols[(rx + 4) % 8], 0xfef3c7, 0x0f172a);
+          } else {
+            addPart(parent, boxGeo, martMat(`gbox-${rx % 4}`, [0xd97706, 0xdc2626, 0x2563eb, 0x16a34a][rx % 4], { roughness: 0.7 }), 0.55, 0.42, 0.24, px, shelfY + 0.22, -12.46);
+            addPart(parent, boxGeo, martMat('gboxLbl', 0xfef9c3, { roughness: 0.7 }), 0.4, 0.13, 0.25, px, shelfY + 0.22, -12.46);
+          }
         }
       }
       addShopSignBoard('CHECKOUT', '#15803d', '#fef08a', '#22c55e', 3.4, 0.8, -9.6, floorY + 4.05, -9.6);
@@ -4398,35 +4615,46 @@ export function createChunk(
       }
 
       // ---- 2. Huge 8-Door Illuminated Beverage Cooler Wall (North back wall) ----
+      // Open cooler shell: dark back, glowing back panel, frame, shelves, glass doors and stocked drinks
       const coolerBack = new THREE.Mesh(boxGeo, matStationDark);
-      coolerBack.scale.set(27.0, 3.6, 1.35);
-      coolerBack.position.set(4.5, floorY + 1.8, -22.9);
+      coolerBack.scale.set(27.0, 3.6, 0.4);
+      coolerBack.position.set(4.5, floorY + 1.8, -23.45);
       coolerBack.userData.solid = { halfW: 13.5, halfD: 0.72 };
       parent.add(coolerBack);
       const coolerInterior = new THREE.Mesh(boxGeo, matCoolerGlow);
-      coolerInterior.scale.set(25.8, 2.85, 0.12);
-      coolerInterior.position.set(4.5, floorY + 1.82, -22.22);
+      coolerInterior.scale.set(26.3, 3.05, 0.08);
+      coolerInterior.position.set(4.5, floorY + 1.85, -23.2);
       parent.add(coolerInterior);
-      const drinkCols = [0xef4444, 0x3b82f6, 0x22c55e, 0xf97316, 0xeab308, 0x06b6d4, 0xec4899, 0x10b981];
+      addPart(parent, boxGeo, matStationDark, 27.0, 0.32, 1.2, 4.5, floorY + 0.16, -22.95);
+      addPart(parent, boxGeo, matStationDark, 27.0, 0.28, 1.2, 4.5, floorY + 3.46, -22.95);
+      addPart(parent, boxGeo, matStationDark, 0.34, 3.6, 1.2, -8.33, floorY + 1.8, -22.95);
+      addPart(parent, boxGeo, matStationDark, 0.34, 3.6, 1.2, 17.33, floorY + 1.8, -22.95);
+      addPart(parent, boxGeo, matShelfWhite, 26.3, 0.08, 0.95, 4.5, floorY + 0.36, -22.68);
       for (let d = 0; d < 8; d++) {
         const dx = -7.2 + d * 3.1;
-        // Door frame divider & silver handle
+        // Door frame divider, glass panel & vertical silver handle with mounts
         addWall(dx - 1.5, floorY + 1.82, -22.14, 0.14, 3.0, 0.16, matPole);
-        addWall(dx - 1.15, floorY + 1.65, -22.02, 0.08, 0.68, 0.12, matWallWhite);
-        // Stocked rows of glowing colorful bottles/cans behind each cooler door
+        addPart(parent, boxGeo, matMartGlass, 2.9, 2.86, 0.05, dx, floorY + 1.85, -22.06);
+        addPart(parent, cylGeo, matSteel, 0.075, 0.98, 0.075, dx - 1.18, floorY + 1.65, -21.93);
+        addPart(parent, boxGeo, matSteel, 0.1, 0.09, 0.16, dx - 1.18, floorY + 2.1, -21.99);
+        addPart(parent, boxGeo, matSteel, 0.1, 0.09, 0.16, dx - 1.18, floorY + 1.2, -21.99);
         for (let row = 0; row < 4; row++) {
-          const dMat = new THREE.MeshStandardMaterial({
-            color: drinkCols[(d + row) % drinkCols.length],
-            roughness: 0.35,
-          });
-          for (let bi = -2; bi <= 2; bi++) {
-            const bot = new THREE.Mesh(cylGeo, dMat);
-            bot.scale.set(0.16, 0.42, 0.16);
-            bot.position.set(dx + bi * 0.42, floorY + 0.8 + row * 0.64, -22.28);
-            parent.add(bot);
+          const shelfY = floorY + 0.4 + row * 0.7;
+          addPart(parent, boxGeo, matShelfWhite, 2.86, 0.055, 0.95, dx, shelfY - 0.028, -22.67);
+          addPart(parent, boxGeo, matPriceStrip, 2.86, 0.07, 0.03, dx, shelfY - 0.02, -22.185);
+          for (let bi = 0; bi < 4; bi++) {
+            const ix = dx + (bi - 1.5) * 0.56;
+            if (d <= 1) buildBottle(parent, ix, shelfY, -22.62, 0x38bdf8, 0xf0f9ff, 0x0284c7);
+            else if (d === 2) buildCan(parent, ix, shelfY, -22.62, 0xdc2626, 0xfef2f2);
+            else if (d === 3) buildCan(parent, ix, shelfY, -22.62, 0xea580c, 0xfff7ed);
+            else if (d === 4) buildCan(parent, ix, shelfY, -22.62, 0x16a34a, 0x0f172a);
+            else if (d === 5) buildCarton(parent, ix, shelfY, -22.62, 0x78350f, 0xfde68a);
+            else buildBottle(parent, ix, shelfY, -22.62, 0xd97706, 0xfef3c7, 0x7c2d12);
           }
         }
       }
+      // Closing divider on the far right end of the cooler run
+      addWall(16.0, floorY + 1.82, -22.14, 0.14, 3.0, 0.16, matPole);
       addShopSignBoard('ICE COLD DRINKS', '#0369a1', '#e0f2fe', '#38bdf8', 9.2, 0.95, 4.5, floorY + 4.15, -22.15);
       // Helper to add interactive Quick Mart food/drink pickup spots with crisp shelf tags
       const addMartItem = (itemId: ItemId, ix: number, iy: number, iz: number) => {
@@ -4452,7 +4680,7 @@ export function createChunk(
         [10.0, 'iced_tea', 'TEA $2'],
       ];
       for (const [cxItem, id, tag] of coolerItems) {
-        addShopSignBoard(tag, '#0c4a6e', '#f0f9ff', '#38bdf8', 1.65, 0.34, cxItem, floorY + 3.42, -22.02);
+        addShopSignBoard(tag, '#0c4a6e', '#f0f9ff', '#38bdf8', 1.65, 0.34, cxItem, floorY + 3.42, -21.96);
         addMartItem(id, cxItem, floorY + 1.0, -21.25);
       }
 
@@ -4471,61 +4699,134 @@ export function createChunk(
       barTop.scale.set(1.75, 0.12, 10.8);
       barTop.position.set(-18.2, floorY + 1.11, -17.5);
       parent.add(barTop);
-      // 3-pot commercial coffee station
-      const coffeeMach = new THREE.Mesh(boxGeo, matStationDark);
-      coffeeMach.scale.set(0.9, 0.82, 2.0);
-      coffeeMach.position.set(-18.35, floorY + 1.58, -13.6);
+      // 3-pot commercial coffee brewer with steel pots, handles, drip lights & cup stacks
+      const coffeeMach = new THREE.Group();
+      coffeeMach.position.set(-18.35, floorY + 1.17, -13.6);
       parent.add(coffeeMach);
-      for (const potZ of [-14.2, -13.6, -13.0]) {
-        const pot = new THREE.Mesh(cylGeo, matStationDark);
-        pot.scale.set(0.28, 0.38, 0.28);
-        pot.position.set(-17.8, floorY + 1.36, potZ);
-        parent.add(pot);
+      addPart(coffeeMach, boxGeo, matStationDark, 0.95, 0.14, 2.24, 0, 0.07, 0);
+      addPart(coffeeMach, boxGeo, matStationDark, 0.32, 0.92, 2.24, -0.32, 0.56, 0);
+      addPart(coffeeMach, boxGeo, matSteel, 0.38, 0.18, 2.28, -0.3, 1.08, 0);
+      addPart(coffeeMach, boxGeo, martMat('coffeePanel', 0x0f172a, { roughness: 0.45 }), 0.05, 0.26, 0.82, 0.3, 1.0, 0);
+      addPart(coffeeMach, boxGeo, martMat('coffeeLedG', 0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.8 }), 0.03, 0.07, 0.54, 0.335, 1.05, 0);
+      for (const ld of [-0.26, 0, 0.26]) {
+        addPart(coffeeMach, boxGeo, martMat('coffeeLedR', 0xef4444, { emissive: 0xb91c1c, emissiveIntensity: 0.8 }), 0.03, 0.05, 0.1, 0.335, 0.94, ld);
       }
-      // Twin glowing red & blue slushie machine
-      const slushBody = new THREE.Mesh(boxGeo, matWallWhite);
-      slushBody.scale.set(0.95, 0.92, 2.1);
-      slushBody.position.set(-18.2, floorY + 1.64, -16.2);
-      parent.add(slushBody);
-      for (const [sz, sMat] of [[-15.65, matSlushRed], [-16.75, matSlushBlue]] as const) {
-        const tank = new THREE.Mesh(boxGeo, sMat);
-        tank.scale.set(0.58, 0.62, 0.58);
-        tank.position.set(-17.92, floorY + 2.02, sz);
-        parent.add(tank);
+      const coffeePotMat = martMat('coffeePot', 0x6b3a12, { roughness: 0.2, emissive: 0x3b1c05, emissiveIntensity: 0.35 });
+      for (const potZ of [-0.62, 0, 0.62]) {
+        addPart(coffeeMach, cylGeo, martMat('burner', 0x111827, { roughness: 0.5 }), 0.36, 0.06, 0.36, 0.1, 0.17, potZ);
+        addPart(coffeeMach, cylGeo, matSteel, 0.3, 0.08, 0.3, 0.1, 0.24, potZ);
+        addPart(coffeeMach, cylGeo, coffeePotMat, 0.27, 0.32, 0.27, 0.1, 0.42, potZ);
+        addPart(coffeeMach, cylGeo, matShelfWhite, 0.28, 0.1, 0.28, 0.1, 0.4, potZ);
+        addPart(coffeeMach, cylGeo, matStationDark, 0.3, 0.07, 0.3, 0.1, 0.61, potZ);
+        addPart(coffeeMach, boxGeo, martMat('potHandle', 0x111827, { roughness: 0.6 }), 0.1, 0.26, 0.1, 0.32, 0.44, potZ);
+        addPart(coffeeMach, cylGeo, coffeePotMat, 0.035, 0.22, 0.035, 0.1, 0.78, potZ);
       }
-      // Hot dog roller grill with warm amber canopy
-      const grill = new THREE.Mesh(boxGeo, matPole);
-      grill.scale.set(0.85, 0.42, 1.35);
-      grill.position.set(-18.2, floorY + 1.38, -18.5);
+      // Stacks of paper coffee cups with lids & a condiment caddy
+      for (const cxp of [-18.5, -18.15, -17.8]) {
+        addPart(parent, cylGeo, paperCupMat, 0.17, 0.34, 0.17, cxp, floorY + 1.35, -14.95);
+        addPart(parent, cylGeo, paperCupMat, 0.15, 0.12, 0.15, cxp, floorY + 1.56, -14.95);
+        addPart(parent, cylGeo, cupLidMat, 0.19, 0.045, 0.19, cxp, floorY + 1.63, -14.95);
+      }
+      addPart(parent, boxGeo, matWood, 0.42, 0.1, 0.86, -17.6, floorY + 1.22, -13.5);
+      for (let cc = 0; cc < 4; cc++) {
+        addPart(parent, cylGeo, martMat(`cond-${cc}`, [0xfef3c7, 0xf5f5f4, 0x78350f, 0xf472b6][cc], { roughness: 0.6 }), 0.13, 0.24, 0.13, -17.6 + (cc % 2 === 0 ? -0.09 : 0.09), floorY + 1.39, -13.82 + Math.floor(cc / 2) * 0.26);
+      }
+
+      // Twin glowing red & blue slushie machine with bowls, lids, nozzles & drip tray
+      const slushBob = new THREE.Group();
+      slushBob.position.set(-18.35, floorY + 1.17, -16.2);
+      parent.add(slushBob);
+      addPart(slushBob, boxGeo, matStationDark, 0.95, 0.16, 2.15, 0, 0.08, 0);
+      addPart(slushBob, boxGeo, matWallWhite, 0.82, 0.92, 2.05, 0, 0.6, 0);
+      addPart(slushBob, boxGeo, martMat('slushPanel', 0x0f172a, { roughness: 0.45 }), 0.04, 0.3, 1.76, 0.43, 0.98, 0);
+      addPart(slushBob, boxGeo, martMat('slushGlow', 0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.7 }), 0.02, 0.09, 1.46, 0.455, 1.03, 0);
+      addPart(slushBob, boxGeo, matSteel, 0.34, 0.06, 1.5, 0.42, 0.16, 0);
+      for (const [sz, sMat] of [[0.52, matSlushRed], [-0.55, matSlushBlue]] as const) {
+        addPart(slushBob, boxGeo, sMat, 0.62, 0.7, 0.86, 0.12, 0.9, sz);
+        addPart(slushBob, boxGeo, sMat, 0.56, 0.18, 0.8, 0.12, 1.3, sz);
+        addPart(slushBob, boxGeo, matStationDark, 0.68, 0.1, 0.92, 0.12, 1.44, sz);
+        addPart(slushBob, boxGeo, martMat('slushCap', 0xe2e8f0, { roughness: 0.5 }), 0.2, 0.12, 0.26, 0.12, 1.55, sz);
+        addPart(slushBob, boxGeo, matStationDark, 0.16, 0.16, 0.18, 0.46, 0.36, sz);
+        addPart(slushBob, cylGeo, matStationDark, 0.06, 0.24, 0.06, 0.52, 0.22, sz);
+        addPart(slushBob, boxGeo, matStationDark, 0.05, 0.3, 0.07, 0.59, 0.48, sz);
+      }
+      // Filled slushie cups waiting on the counter
+      for (const [cz, cMat] of [[-16.82, matSlushRed], [-15.58, matSlushBlue]] as const) {
+        addPart(parent, cylGeo, paperCupMat, 0.19, 0.32, 0.19, -17.58, floorY + 1.33, cz);
+        addPart(parent, cylGeo, cMat, 0.165, 0.26, 0.165, -17.58, floorY + 1.36, cz);
+        addPart(parent, sphereGeo, martMat('slushLid', 0xe0f2fe, { roughness: 0.3 }), 0.2, 0.13, 0.2, -17.58, floorY + 1.49, cz);
+        addPart(parent, cylGeo, martMat('straw', 0xef4444, { roughness: 0.5 }), 0.03, 0.36, 0.03, -17.56, floorY + 1.63, cz, 0, 0, 0.3);
+      }
+
+      // Hot dog roller grill: steel frame, rollers, hot dogs with mustard, buns, tongs & sneeze guard
+      const grill = new THREE.Group();
+      grill.position.set(-18.28, floorY + 1.17, -18.5);
       parent.add(grill);
-      const heatCanopy = new THREE.Mesh(boxGeo, matNeonGold);
-      heatCanopy.scale.set(0.92, 0.14, 1.42);
-      heatCanopy.position.set(-18.2, floorY + 1.88, -18.5);
-      parent.add(heatCanopy);
-      // Hot Pizza Warmer Case
-      const pizzaCase = new THREE.Mesh(boxGeo, matBrickRed);
-      pizzaCase.scale.set(0.92, 0.88, 1.28);
-      pizzaCase.position.set(-18.2, floorY + 1.6, -20.15);
-      parent.add(pizzaCase);
-      const pizzaGlass = new THREE.Mesh(boxGeo, matMartGlass);
-      pizzaGlass.scale.set(0.1, 0.62, 1.12);
-      pizzaGlass.position.set(-17.72, floorY + 1.62, -20.15);
-      parent.add(pizzaGlass);
-      const pizzaDisc = new THREE.Mesh(cylGeo, matNeonGold);
-      pizzaDisc.scale.set(0.68, 0.08, 0.68);
-      pizzaDisc.position.set(-18.18, floorY + 1.54, -20.15);
-      parent.add(pizzaDisc);
-      // Breakfast Burrito warmer tray
-      const burritoBox = new THREE.Mesh(boxGeo, matNeonGold);
-      burritoBox.scale.set(0.86, 0.54, 1.2);
-      burritoBox.position.set(-18.2, floorY + 1.44, -21.75);
-      parent.add(burritoBox);
-      for (const bz of [-22.02, -21.75, -21.48]) {
-        const roll = new THREE.Mesh(cylGeo, matWallWhite);
-        roll.scale.set(0.16, 0.42, 0.16);
-        roll.rotation.z = Math.PI / 2;
-        roll.position.set(-17.95, floorY + 1.78, bz);
-        parent.add(roll);
+      addPart(grill, boxGeo, matStationDark, 0.94, 0.12, 1.52, 0, 0.06, 0);
+      addPart(grill, boxGeo, matSteel, 0.86, 0.07, 1.4, 0, 0.15, 0);
+      addPart(grill, boxGeo, matBrickRed, 0.08, 0.34, 1.48, -0.43, 0.27, 0);
+      addPart(grill, boxGeo, matBrickRed, 0.08, 0.34, 1.48, 0.43, 0.27, 0);
+      addPart(grill, boxGeo, matStationDark, 0.9, 0.32, 0.08, 0, 0.28, -0.72);
+      addPart(grill, boxGeo, matStationDark, 0.9, 0.32, 0.08, 0, 0.28, 0.72);
+      for (let rx = 0; rx < 4; rx++) {
+        addPart(grill, cylGeo, martMat('roller', 0x94a3b8, { metalness: 0.7, roughness: 0.3 }), 0.07, 1.34, 0.07, -0.3 + rx * 0.2, 0.24, 0, Math.PI / 2, 0, 0);
+      }
+      buildHotDog(grill, 0, 0.27, -0.53, Math.PI / 2);
+      buildHotDog(grill, 0, 0.27, -0.18, Math.PI / 2);
+      buildHotDog(grill, 0, 0.27, 0.17, Math.PI / 2);
+      buildHotDog(grill, 0, 0.27, 0.52, Math.PI / 2);
+      // Warm amber heat lamp canopy & glass sneeze guard
+      addPart(grill, boxGeo, martMat('heatLamp', 0xfbbf24, { emissive: 0xf59e0b, emissiveIntensity: 0.55, roughness: 0.4 }), 0.9, 0.08, 1.46, 0, 0.98, 0);
+      addPart(grill, boxGeo, matBrickRed, 0.98, 0.14, 1.54, 0, 1.06, 0);
+      addPart(grill, boxGeo, matMartGlass, 0.05, 0.46, 1.42, 0.43, 0.66, 0);
+      // Metal tongs resting on the grill edge
+      addPart(grill, boxGeo, matSteel, 0.03, 0.03, 0.64, -0.33, 0.31, 0.26, 0.06, 0.1, 0);
+      addPart(grill, boxGeo, matSteel, 0.03, 0.03, 0.64, -0.3, 0.31, 0.26, 0.06, -0.06, 0);
+      // Stack of fresh buns beside the grill
+      for (let bi = 0; bi < 3; bi++) {
+        addPart(parent, sphereGeo, matBun, 0.34, 0.15, 0.34, -17.6, floorY + 1.25 + bi * 0.12, -17.68);
+      }
+
+      // Hot pizza warmer case with two shelves of whole pizzas, glass panel & pizza box stack
+      const pizzaWarmer = new THREE.Group();
+      pizzaWarmer.position.set(-18.28, floorY + 1.17, -20.15);
+      parent.add(pizzaWarmer);
+      addPart(pizzaWarmer, boxGeo, matBrickRed, 0.94, 0.14, 1.38, 0, 0.07, 0);
+      addPart(pizzaWarmer, boxGeo, matBrickRed, 0.94, 0.1, 1.38, 0, 0.95, 0);
+      for (const [px, pz] of [[-0.38, -0.6], [0.38, -0.6], [-0.38, 0.6], [0.38, 0.6]] as const) {
+        addPart(pizzaWarmer, boxGeo, matStationDark, 0.08, 0.86, 0.08, px, 0.53, pz);
+      }
+      addPart(pizzaWarmer, boxGeo, matMartGlass, 0.05, 0.78, 1.2, 0.43, 0.53, 0);
+      addPart(pizzaWarmer, boxGeo, martMat('warmGlow', 0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.55 }), 0.5, 0.03, 0.95, 0, 0.89, 0);
+      for (const shelfY of [0.16, 0.56]) {
+        addPart(pizzaWarmer, boxGeo, matSteel, 0.82, 0.04, 1.26, 0, shelfY, 0);
+        buildPizza(pizzaWarmer, 0, shelfY + 0.03, -0.33, 0.31);
+        buildPizza(pizzaWarmer, 0, shelfY + 0.03, 0.33, 0.31);
+      }
+      // Stack of pizza boxes on top of the warmer
+      for (let pb = 0; pb < 3; pb++) {
+        addPart(pizzaWarmer, boxGeo, martMat('pizzaBox', 0xf5e7c8, { roughness: 0.7 }), 0.62, 0.06, 0.62, 0, 1.03 + pb * 0.06, -0.24, 0, (pb - 1) * 0.15, 0);
+      }
+
+      // Heated breakfast burrito case with glass hood, foil-wrapped burritos & glow strip
+      const burritoCase = new THREE.Group();
+      burritoCase.position.set(-18.28, floorY + 1.17, -21.8);
+      parent.add(burritoCase);
+      addPart(burritoCase, boxGeo, matStationDark, 0.94, 0.14, 1.32, 0, 0.07, 0);
+      addPart(burritoCase, boxGeo, matNeonGold, 0.9, 0.08, 1.28, 0, 0.68, 0);
+      addPart(burritoCase, boxGeo, matMartGlass, 0.05, 0.46, 1.24, 0.43, 0.44, 0);
+      addPart(burritoCase, boxGeo, matMartGlass, 0.86, 0.46, 0.05, 0, 0.44, -0.61);
+      addPart(burritoCase, boxGeo, matMartGlass, 0.86, 0.46, 0.05, 0, 0.44, 0.61);
+      addPart(burritoCase, boxGeo, martMat('warmGlow', 0xfde68a), 0.4, 0.03, 0.9, 0, 0.62, 0);
+      addPart(burritoCase, boxGeo, matSteel, 0.8, 0.04, 1.14, 0, 0.14, 0);
+      for (let layer = 0; layer < 2; layer++) {
+        for (let bi = 0; bi < 3; bi++) {
+          buildBurrito(burritoCase, layer === 0 ? 0 : 0.02, 0.16 + layer * 0.22, -0.37 + bi * 0.37, Math.PI / 2, layer === 0 ? 0xcbd5e1 : 0xe2e8f0);
+        }
+      }
+      // Small menu tags along the front edge of the food bar
+      for (const [tz, tag] of [[-13.3, 'COFFEE'], [-16.2, 'SLUSH'], [-18.5, 'HOT DOG'], [-20.15, 'PIZZA'], [-21.8, 'BURRITO']] as const) {
+        addShopSignBoard(tag, '#7c2d12', '#fef3c7', '#f59e0b', 0.95, 0.28, -17.31, floorY + 0.88, tz, Math.PI / 2);
       }
       addShopSignBoard('COFFEE · HOT FOOD', '#78350f', '#fef3c7', '#f59e0b', 6.4, 0.85, -18.8, floorY + 3.45, -17.5, Math.PI / 2);
       addMartItem('coffee', -16.9, floorY + 1.0, -13.6);
@@ -4543,30 +4844,50 @@ export function createChunk(
       ];
       for (const [ax, label, cols] of aisleSpecs) {
         const gondola = new THREE.Mesh(boxGeo, matWallWhite);
-        gondola.scale.set(1.15, 2.05, 6.8);
+        gondola.scale.set(0.62, 2.05, 6.8);
         gondola.position.set(ax, floorY + 1.025, -15.8);
         gondola.userData.solid = { halfW: 0.62, halfD: 3.45 };
         parent.add(gondola);
-        const cap = new THREE.Mesh(boxGeo, matMartGreen);
-        cap.scale.set(1.25, 0.14, 6.95);
-        cap.position.set(ax, floorY + 2.1, -15.8);
-        parent.add(cap);
-        // Stocked colorful boxes/cans along both sides & 3 tiers
+        const g = new THREE.Group();
+        g.position.set(ax, floorY, -15.8);
+        parent.add(g);
+        // Base plinth, trim, green top cap and end panels
+        addPart(g, boxGeo, matMartSlate, 1.32, 0.22, 6.96, 0, 0.11, 0);
+        addPart(g, boxGeo, martMat('gondolaTrim', 0xcbd5e1, { roughness: 0.6 }), 1.2, 0.16, 6.9, 0, 0.24, 0);
+        addPart(g, boxGeo, matMartGreen, 1.25, 0.14, 6.95, 0, 2.15, 0);
+        addPart(g, boxGeo, matNeonGold, 1.28, 0.05, 6.97, 0, 2.06, 0);
+        for (const zEnd of [-3.43, 3.43]) {
+          addPart(g, boxGeo, matMartGreen, 1.3, 2.16, 0.08, 0, 1.08, zEnd);
+        }
+        // Stocked shelves on both sides: real bags, candy bars, donut trays and bottles
         for (const sideX of [-1, 1]) {
           for (let tier = 0; tier < 3; tier++) {
+            const shelfY = 0.42 + tier * 0.58;
+            addPart(g, boxGeo, matShelfWhite, 0.56, 0.06, 6.68, sideX * 0.53, shelfY, 0);
+            addPart(g, boxGeo, matPriceStrip, 0.03, 0.09, 6.68, sideX * 0.815, shelfY - 0.01, 0);
             for (let pi = 0; pi < 6; pi++) {
-              const pMat = new THREE.MeshStandardMaterial({
-                color: cols[(pi + tier) % cols.length],
-                roughness: 0.68,
-              });
-              const item = new THREE.Mesh(boxGeo, pMat);
-              item.scale.set(0.24, 0.42, 0.78);
-              item.position.set(
-                ax + sideX * 0.62,
-                floorY + 0.56 + tier * 0.58,
-                -18.45 + pi * 1.06,
-              );
-              parent.add(item);
+              const iz = -2.7 + pi * 1.08;
+              const ix = sideX * 0.55;
+              const c = cols[(pi + tier) % cols.length];
+              const acc = [0xfef08a, 0xffffff, 0x0f172a][(pi + tier) % 3];
+              if (label === 'AUTO') {
+                if (tier === 1) {
+                  addPart(g, boxGeo, martMat(`autobox-${c}`, c, { roughness: 0.6 }), 0.34, 0.46, 0.56, ix, shelfY + 0.26, iz);
+                  addPart(g, boxGeo, martMat('autoboxLbl', 0xf8fafc, { roughness: 0.6 }), 0.35, 0.14, 0.5, ix, shelfY + 0.3, iz);
+                } else {
+                  buildBottle(g, ix, shelfY + 0.03, iz, c, 0x0f172a, 0xfacc15);
+                }
+              } else if (label === 'SNACKS' && tier === 1 && (pi === 1 || pi === 4)) {
+                // Open donut trays with glazed donuts
+                addPart(g, boxGeo, matMartSlate, 0.5, 0.04, 0.94, sideX * 0.54, shelfY + 0.055, iz);
+                for (let di = 0; di < 6; di++) {
+                  buildDonut(g, sideX * 0.54 + (di % 2 === 0 ? -0.11 : 0.11), shelfY + 0.075, iz + (Math.floor(di / 2) - 1) * 0.3, [0xf472b6, 0x78350f, 0xfef3c7][Math.floor(di / 2)]);
+                }
+              } else if (tier === 1) {
+                buildBar(g, ix, shelfY + 0.035, iz, c, acc, sideX * Math.PI / 2);
+              } else {
+                buildBag(g, ix, shelfY + 0.035, iz, c, acc, sideX * Math.PI / 2);
+              }
             }
           }
         }
@@ -4579,15 +4900,50 @@ export function createChunk(
       }
 
       // Extra interior touches: Ice Cream Freezer, ATM, Shopping Baskets, Browsing Customers
-      const freezer = new THREE.Mesh(boxGeo, matWallWhite);
-      freezer.scale.set(2.8, 1.0, 1.3);
-      freezer.position.set(4.0, floorY + 0.5, -8.5);
+      const freezer = new THREE.Mesh(boxGeo, martMat('freezerWhite', 0xf1f5f9, { roughness: 0.55 }));
+      freezer.scale.set(2.8, 0.5, 1.3);
+      freezer.position.set(4.0, floorY + 0.25, -8.5);
       freezer.userData.solid = { halfW: 1.45, halfD: 0.7 };
       parent.add(freezer);
-      const freezerTop = new THREE.Mesh(boxGeo, matMartGlass);
-      freezerTop.scale.set(2.6, 0.08, 1.1);
-      freezerTop.position.set(4.0, floorY + 1.04, -8.5);
-      parent.add(freezerTop);
+      const freezerWell = new THREE.Group();
+      freezerWell.position.set(4.0, floorY, -8.5);
+      parent.add(freezerWell);
+      addPart(freezerWell, boxGeo, martMat('freezerBlue', 0x0369a1, { roughness: 0.5 }), 2.86, 0.18, 1.36, 0, 0.09, 0);
+      addPart(freezerWell, boxGeo, matMartSlate, 2.8, 0.44, 0.14, 0, 0.68, -0.58);
+      addPart(freezerWell, boxGeo, matMartSlate, 2.8, 0.44, 0.14, 0, 0.68, 0.58);
+      addPart(freezerWell, boxGeo, matMartSlate, 0.14, 0.44, 1.3, -1.33, 0.68, 0);
+      addPart(freezerWell, boxGeo, matMartSlate, 0.14, 0.44, 1.3, 1.33, 0.68, 0);
+      addPart(freezerWell, boxGeo, martMat('freezerTrim', 0xe2e8f0, { roughness: 0.5 }), 2.86, 0.06, 1.36, 0, 0.92, 0);
+      addPart(freezerWell, boxGeo, martMat('freezerWellGlow', 0xbae6fd, { emissive: 0x7dd3fc, emissiveIntensity: 0.45, roughness: 0.4 }), 2.54, 0.05, 1.04, 0, 0.52, 0);
+      // Rows of ice cream bars with chocolate dips and sticks
+      const barCols = [0x60a5fa, 0xf472b6, 0xfef3c7, 0x78350f, 0x22c55e, 0xf97316];
+      const dipCols = [0x78350f, 0x4c1d95, 0xbe185d, 0x1e293b, 0xfde68a, 0x7f1d1d];
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
+          const ci = (row * 4 + col) % 6;
+          buildIceCreamBar(freezerWell, -1.1 + col * 0.46, 0.545, -0.3 + row * 0.3, Math.PI / 2, barCols[ci], dipCols[ci]);
+        }
+      }
+      // Ice cream tubs on the right side of the well
+      for (let row = 0; row < 3; row++) {
+        for (const [tx, tIdx] of [[0.86, 0], [1.12, 1]] as const) {
+          const tz = -0.34 + row * 0.34;
+          const tcol = barCols[(row * 2 + tIdx + 2) % 6];
+          const tMat = martMat(`tub-${tcol}`, tcol, { roughness: 0.45 });
+          addPart(freezerWell, cylGeo, tMat, 0.24, 0.16, 0.24, tx, 0.62, tz);
+          addPart(freezerWell, cylGeo, martMat('tubLid', 0xf8fafc, { roughness: 0.5 }), 0.25, 0.04, 0.25, tx, 0.71, tz);
+          addPart(freezerWell, cylGeo, matShelfWhite, 0.246, 0.05, 0.246, tx, 0.63, tz);
+        }
+      }
+      // Two sliding glass lids with steel frames and handles
+      for (const lidX of [-0.66, 0.66]) {
+        addPart(freezerWell, boxGeo, matMartGlass, 1.32, 0.04, 1.1, lidX, 0.95, 0);
+        addPart(freezerWell, boxGeo, matSteel, 0.08, 0.07, 1.14, lidX - 0.66, 0.95, 0);
+        addPart(freezerWell, boxGeo, matSteel, 0.08, 0.07, 1.14, lidX + 0.66, 0.95, 0);
+        addPart(freezerWell, boxGeo, matSteel, 1.32, 0.07, 0.06, lidX, 0.95, -0.55);
+        addPart(freezerWell, boxGeo, matSteel, 1.32, 0.07, 0.06, lidX, 0.95, 0.55);
+        addPart(freezerWell, boxGeo, matSteel, 0.3, 0.05, 0.07, lidX + (lidX < 0 ? 0.4 : -0.4), 1.0, 0.5);
+      }
       addShopSignBoard('ICE CREAM', '#0369a1', '#e0f2fe', '#7dd3fc', 1.8, 0.48, 4.0, floorY + 0.62, -7.82);
       addMartItem('ice_cream', 4.0, floorY + 0.95, -7.2);
       // Gondola snack & chip pickup zones (well spaced on both sides!)
@@ -4606,17 +4962,40 @@ export function createChunk(
       atm.position.set(17.2, floorY + 0.98, -7.4);
       atm.userData.solid = { halfW: 0.54, halfD: 0.46 };
       parent.add(atm);
-      const atmScr = new THREE.Mesh(boxGeo, matNeonCyan);
-      atmScr.scale.set(0.62, 0.48, 0.06);
-      atmScr.position.set(17.2, floorY + 1.38, -6.96);
-      parent.add(atmScr);
+      const atmGrp = new THREE.Group();
+      atmGrp.position.set(17.2, floorY, -7.4);
+      parent.add(atmGrp);
+      addPart(atmGrp, boxGeo, martMat('atmFace', 0x1e3a8a, { roughness: 0.5 }), 0.9, 1.78, 0.08, 0, 0.98, 0.42);
+      addPart(atmGrp, boxGeo, martMat('atmBezel', 0x0f172a, { roughness: 0.45 }), 0.76, 0.6, 0.08, 0, 1.42, 0.46);
+      addPart(atmGrp, boxGeo, matNeonCyan, 0.64, 0.46, 0.05, 0, 1.44, 0.5);
+      addPart(atmGrp, boxGeo, martMat('atmUi', 0x0369a1, { roughness: 0.4 }), 0.52, 0.07, 0.03, 0, 1.6, 0.53);
+      addPart(atmGrp, boxGeo, martMat('atmUiBtnG', 0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.5 }), 0.22, 0.1, 0.03, -0.14, 1.36, 0.53);
+      addPart(atmGrp, boxGeo, martMat('atmUiBtnA', 0xf59e0b, { emissive: 0xb45309, emissiveIntensity: 0.5 }), 0.22, 0.1, 0.03, 0.14, 1.36, 0.53);
+      // Angled keypad with 12 keys
+      addPart(atmGrp, boxGeo, martMat('atmKeypad', 0x334155, { roughness: 0.6 }), 0.46, 0.34, 0.07, 0, 0.98, 0.47, -0.2, 0, 0);
+      for (let k = 0; k < 12; k++) {
+        addPart(atmGrp, boxGeo, martMat('atmKey', 0xe2e8f0, { roughness: 0.5 }), 0.07, 0.035, 0.03, -0.12 + (k % 3) * 0.12, 1.08 - Math.floor(k / 3) * 0.075, 0.51, -0.2, 0, 0);
+      }
+      // Card slot with green light, cash dispenser and receipt slot
+      addPart(atmGrp, boxGeo, martMat('atmSlot', 0x0f172a, { roughness: 0.5 }), 0.26, 0.06, 0.05, 0.2, 0.78, 0.46);
+      addPart(atmGrp, boxGeo, martMat('atmSlotGlow', 0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.8 }), 0.12, 0.025, 0.04, 0.2, 0.82, 0.47);
+      addPart(atmGrp, boxGeo, martMat('atmSlot', 0x0f172a, { roughness: 0.5 }), 0.52, 0.08, 0.05, -0.05, 0.64, 0.46);
+      addPart(atmGrp, boxGeo, martMat('atmCash', 0x22c55e, { roughness: 0.65 }), 0.42, 0.03, 0.02, -0.05, 0.655, 0.49);
+      addPart(atmGrp, boxGeo, martMat('atmReceipt', 0xf8fafc, { roughness: 0.7 }), 0.16, 0.12, 0.02, 0.32, 0.56, 0.47);
       addShopSignBoard('ATM', '#1d4ed8', '#ffffff', '#93c5fd', 0.9, 0.46, 17.2, floorY + 2.25, -7.4);
 
+      // Stack of red shopping baskets with rims, side handle slots & arched handles
+      const matBasketRed = martMat('basketRed', 0xb91c1c, { roughness: 0.6 });
+      const matBasketRim = martMat('basketRim', 0xef4444, { roughness: 0.55 });
       for (let bi = 0; bi < 4; bi++) {
-        const basket = new THREE.Mesh(boxGeo, matHydrant);
-        basket.scale.set(0.58, 0.28, 0.42);
-        basket.position.set(6.2, floorY + 0.16 + bi * 0.14, -7.2);
-        parent.add(basket);
+        const by = floorY + 0.16 + bi * 0.13;
+        addPart(parent, boxGeo, matBasketRed, 0.6, 0.3, 0.44, 6.2, by, -7.2);
+        addPart(parent, boxGeo, matBasketRim, 0.64, 0.06, 0.48, 6.2, by + 0.16, -7.2);
+        addPart(parent, boxGeo, martMat('basketDark', 0x7f1d1d, { roughness: 0.7 }), 0.5, 0.04, 0.34, 6.2, by + 0.12, -7.2);
+        addPart(parent, boxGeo, martMat('basketSlot', 0xfca5a5, { roughness: 0.6 }), 0.12, 0.14, 0.02, 6.2, by + 0.01, -6.97);
+      }
+      for (const hIdx of [0, 1]) {
+        addPart(parent, basketHandleGeo, matBasketRim, 1, 1.12, 1, 6.2, floorY + 0.34 + hIdx * 0.13, -7.2);
       }
       addShopSignBoard('BASKETS', '#b91c1c', '#ffffff', '#fca5a5', 1.05, 0.28, 6.2, floorY + 0.95, -7.2);
       if (interactables) {
