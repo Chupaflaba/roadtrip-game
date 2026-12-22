@@ -501,8 +501,8 @@ export function createChunk(
     const bed = new THREE.Group();
     bed.position.set(x, 0.21, z);
     const border = new THREE.Mesh(boxGeo, matStone);
-    border.scale.set(w + 0.28, 0.18, d + 0.28);
-    border.position.set(0, 0.08, 0);
+    border.scale.set(w + 0.28, 0.22, d + 0.28);
+    border.position.set(0, 0.11, 0);
     bed.add(border);
     const soil = new THREE.Mesh(boxGeo, matMulch);
     soil.scale.set(w, 0.22, d);
@@ -3310,46 +3310,7 @@ export function createChunk(
       W: mask.hasNorthEdge,
     };
     const isCornerClear = (nMask: typeof mask) => !isNodePerpCurve(nMask) && nMask.armCount !== 1;
-    type DrivewaySpec = readonly ['N' | 'S' | 'E' | 'W', number, number, number?, number?];
-    const drivewayCandidates: DrivewaySpec[] =
-      archetype === 2
-        ? [
-            ['S', 8.5, 23.0, 0.25, 7.6],
-            ['E', 19.2, 20.0, 0.25, 7.6],
-            ['W', 19.2, -3.0, 0.25, 7.6],
-          ]
-        : archetype === 3
-          ? [
-              ['S', 0, 22.8, 0.255, 8.6],
-              ['E', 10.5, 22.8, 0.255, 8.4],
-              ['W', 10.5, -22.8, 0.255, 8.4],
-            ]
-          : archetype === 4 || archetype === 5
-            ? [
-                ['S', 0, 25.4, 0.25, 7.6],
-                ['E', 21.2, 17, 0.25, 7.6],
-                ['W', 21.2, -17, 0.25, 7.6],
-              ]
-            : archetype === 6
-              ? [
-                  ['S', 0, 21, 0.25, 8.2],
-                  ['E', 3.2, 22, 0.25, 7.6],
-                  ['W', 3.2, -22, 0.25, 7.6],
-                  ['N', 0, -15, 0.25, 7.6],
-                ]
-              : [];
-    const activeDriveways: {
-      dir: 'N' | 'S' | 'E' | 'W';
-      cross: number;
-      padEdge: number;
-      padTop: number;
-      width: number;
-    }[] = [];
-    for (const [dir, cross, padEdge, top, w] of drivewayCandidates) {
-      if (activeDriveways.length >= (archetype === 3 ? 3 : 2)) break;
-      if (!cityRoads[dir]) continue;
-      activeDriveways.push({ dir, cross, padEdge, padTop: top ?? 0.25, width: w ?? 7.6 });
-    }
+    const activeDriveways = cityDriveways;
     const isClearOfDriveways = (dir: 'N' | 'S' | 'E' | 'W', coord: number, halfSpan = 0.7) =>
       !activeDriveways.some(
         (d) => d.dir === dir && Math.abs(coord - d.cross) < d.width / 2 + halfSpan + 1.0,
@@ -4387,14 +4348,14 @@ export function createChunk(
       // Raised front storefront sidewalk apron
       const martApron = new THREE.Mesh(boxGeo, matSidewalk);
       martApron.scale.set(martW + 2.4, 0.12, 3.6);
-      martApron.position.set(0, 0.21, -4.0);
+      martApron.position.set(0, 0.215, -4.0);
       parent.add(martApron);
 
       // Checkered ceramic interior floor (white & light slate tiles, zero z-fighting!)
       const tileSize = 1.9;
       const baseFloor = new THREE.Mesh(boxGeo, matMartFloorA);
       baseFloor.scale.set(martW - 0.6, 0.12, martD - 0.4);
-      baseFloor.position.set(0, floorY - 0.06, martZMid);
+      baseFloor.position.set(0, floorY - 0.068, martZMid);
       parent.add(baseFloor);
       const colsT = Math.floor((martW - 0.8) / tileSize);
       const rowsT = Math.floor((martD - 0.6) / tileSize);
@@ -4427,10 +4388,10 @@ export function createChunk(
       addWall(0, floorY + 0.55, martZ0 + 0.3, martW - 0.8, 1.1, 0.14, matMartSlate);
       // West side wall
       addWall(martX0, floorY + martH / 2, martZMid, 0.55, martH, martD, matWallWhite);
-      addWall(martX0 - 0.02, floorY + 0.65, martZMid, 0.6, 1.3, martD, matMartSlate);
+      addWall(martX0 - 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD, matMartSlate);
       // East side wall
       addWall(martX1, floorY + martH / 2, martZMid, 0.55, martH, martD, matWallWhite);
-      addWall(martX1 + 0.02, floorY + 0.65, martZMid, 0.6, 1.3, martD, matMartSlate);
+      addWall(martX1 + 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD, matMartSlate);
 
       // Front South storefront wall: left & right sections with low brick wainscot + panoramic glass windows
       const frontWingW = martW / 2 - doorHalfW; // 16.6m each side
@@ -4469,8 +4430,8 @@ export function createChunk(
       addWall(0, roofY + 0.08, martZ1 + 0.3, martW + 1.08, 0.18, 0.68, matNeonGold);
       addWall(0, roofY + 0.55, martZ0 - 0.15, martW + 0.6, 0.75, 0.45, matMartGreen);
       // Front storefront overhang protecting customers walking in
-      addWall(0, floorY + 4.15, martZ1 + 1.25, martW + 0.6, 0.26, 2.6, matMartGreen);
-      addWall(0, floorY + 4.0, martZ1 + 2.52, martW + 0.66, 0.12, 0.12, matNeonGold);
+      addWall(0, floorY + 4.15, martZ1 + 1.28, martW + 0.6, 0.26, 2.6, matMartGreen);
+      addWall(0, floorY + 4.0, martZ1 + 2.53, martW + 0.66, 0.12, 0.12, matNeonGold);
       addShopSignBoard('QUICK MART', '#15803d', '#fef08a', '#22c55e', 12.2, 2.1, 0, roofY + 1.45, martZ1 + 0.62);
       addShopSignBoard('OPEN 24 HRS', '#0f172a', '#4ade80', '#22c55e', 4.2, 1.05, -11.5, roofY + 0.56, martZ1 + 0.64);
       addShopSignBoard('FRESH COFFEE', '#78350f', '#fef3c7', '#f59e0b', 4.4, 1.05, 11.5, roofY + 0.56, martZ1 + 0.64);
@@ -5910,7 +5871,6 @@ export function createChunk(
       const isZ = dir === 'N' || dir === 'S';
       const sign = dir === 'S' || dir === 'E' ? 1 : -1;
       const roadEdge = halfBlock - roadHalf; // 29.0
-      const apronEdgeTop = 0.165;
       const addSlopedSlab = (
         rStart: number,
         rEnd: number,
@@ -5957,14 +5917,15 @@ export function createChunk(
           );
         }
       }
-      // 2. Smoothly sloped asphalt apron flush across the sidewalk & curb (clears sidewalk 0.12 and curb 0.145)
-      addSlopedSlab(signedLotEdge, sign * (roadEdge + 0.15), padTop, apronEdgeTop, 0.12, matAsphalt, width);
+      // 2. Sloped apron across the sidewalk (stays clear above sidewalk 0.12 and curb 0.145) down to the curb line
+      const curbLine = roadEdge - 0.24; // 28.76: inner face of the curb
+      addSlopedSlab(signedLotEdge, sign * curbLine, padTop, 0.135, 0.12, matAsphalt, width);
       for (const lside of [-1, 1]) {
         addSlopedSlab(
           signedLotEdge + sign * 0.03,
-          sign * (roadEdge + 0.06),
+          sign * (curbLine - 0.05),
           padTop,
-          apronEdgeTop,
+          0.136,
           0.02,
           matWhiteLine,
           0.16,
@@ -5972,8 +5933,8 @@ export function createChunk(
           0.022,
         );
       }
-      // 3. Short curb ramp down cleanly onto road asphalt (y = 0.04) with non-overlapping seam
-      addSlopedSlab(sign * (roadEdge + 0.15), sign * (roadEdge + 1.95), apronEdgeTop, 0.052, 0.08, matAsphalt, width);
+      // 3. Curb ramp through the curb gap, ending exactly at the road edge (never overlaps the road)
+      addSlopedSlab(sign * curbLine, sign * roadEdge, 0.135, 0.045, 0.1, matAsphalt, width);
     };
 
     for (const d of activeDriveways) {
@@ -6180,6 +6141,60 @@ export function createChunk(
   const bottomNodeMask = getCellRoadMask(gx, gz + 1);
   const bottomRightNodeMask = getCellRoadMask(gx + 1, gz + 1);
 
+  // City driveway/entrance positions, computed early so sidewalk curbs can be cut around them
+  const cityDriveways: {
+    dir: 'N' | 'S' | 'E' | 'W';
+    cross: number;
+    padEdge: number;
+    padTop: number;
+    width: number;
+  }[] = [];
+  if (biome === 'city') {
+    const driveRoads = {
+      N: mask.hasWestEdge,
+      S: bottomEwActive,
+      E: rightNsActive,
+      W: mask.hasNorthEdge,
+    };
+    const driveArchetype = Math.floor(blockHash(gx, gz, 11) * 7);
+    const candidates: readonly (readonly ['N' | 'S' | 'E' | 'W', number, number, number?, number?])[] =
+      driveArchetype === 2
+        ? [
+            ['S', 8.5, 23.0, 0.25, 7.6],
+            ['E', 19.2, 20.0, 0.25, 7.6],
+            ['W', 19.2, -3.0, 0.25, 7.6],
+          ]
+        : driveArchetype === 3
+          ? [
+              ['S', 0, 22.8, 0.255, 8.6],
+              ['E', 10.5, 22.8, 0.255, 8.4],
+              ['W', 10.5, -22.8, 0.255, 8.4],
+            ]
+          : driveArchetype === 4 || driveArchetype === 5
+            ? [
+                ['S', 0, 25.4, 0.25, 7.6],
+                ['E', 21.2, 17, 0.25, 7.6],
+                ['W', 21.2, -17, 0.25, 7.6],
+              ]
+            : driveArchetype === 6
+              ? [
+                  ['S', 0, 21, 0.25, 8.2],
+                  ['E', 3.2, 22, 0.25, 7.6],
+                  ['W', 3.2, -22, 0.25, 7.6],
+                  ['N', 0, -15, 0.25, 7.6],
+                ]
+              : [];
+    for (const [dir, cross, padEdge, top, w] of candidates) {
+      if (cityDriveways.length >= (driveArchetype === 3 ? 3 : 2)) break;
+      if (!driveRoads[dir]) continue;
+      cityDriveways.push({ dir, cross, padEdge, padTop: top ?? 0.25, width: w ?? 7.6 });
+    }
+  }
+  const drivewayGapsFor = (dir: 'N' | 'S' | 'E' | 'W') =>
+    cityDriveways
+      .filter((d) => d.dir === dir)
+      .map((d) => [d.cross - d.width / 2, d.cross + d.width / 2] as [number, number]);
+
   const addSidewalkWithCurb = (
     swX: number,
     swZ: number,
@@ -6189,6 +6204,7 @@ export function createChunk(
     curbZ: number,
     curbW: number,
     curbD: number,
+    curbGaps?: readonly [number, number][],
   ) => {
     const curbThick = 0.24;
     let adjSwX = swX;
@@ -6218,10 +6234,41 @@ export function createChunk(
     swMesh.scale.set(adjSwW, 0.16, adjSwD);
     swMesh.position.set(adjSwX, 0.04, adjSwZ);
     group.add(swMesh);
-    const curbMesh = new THREE.Mesh(boxGeo, matCurb);
-    curbMesh.scale.set(adjCurbW, 0.181, adjCurbD);
-    curbMesh.position.set(adjCurbX, 0.0545, adjCurbZ);
-    group.add(curbMesh);
+    if (curbGaps && curbGaps.length > 0) {
+      // Cut curb pieces around driveways so the apron can drop cleanly to the road edge
+      const alongX = adjCurbW >= adjCurbD;
+      const spanMin = (alongX ? adjCurbX : adjCurbZ) - (alongX ? adjCurbW : adjCurbD) / 2;
+      const spanMax = (alongX ? adjCurbX : adjCurbZ) + (alongX ? adjCurbW : adjCurbD) / 2;
+      const emitCurb = (a: number, b: number) => {
+        if (b - a < 0.05) return;
+        const seg = new THREE.Mesh(boxGeo, matCurb);
+        const mid = (a + b) / 2;
+        if (alongX) {
+          seg.scale.set(b - a, 0.181, adjCurbD);
+          seg.position.set(mid, 0.0545, adjCurbZ);
+        } else {
+          seg.scale.set(adjCurbW, 0.181, b - a);
+          seg.position.set(adjCurbX, 0.0545, mid);
+        }
+        group.add(seg);
+      };
+      const sortedGaps = [...curbGaps].sort((p, q) => p[0] - q[0]);
+      let cursor = spanMin;
+      for (const [g0, g1] of sortedGaps) {
+        const a = Math.max(g0, spanMin);
+        const b = Math.min(g1, spanMax);
+        if (b <= cursor + 0.001) continue;
+        if (a > cursor) emitCurb(cursor, Math.min(a, spanMax));
+        cursor = Math.max(cursor, b);
+        if (cursor >= spanMax) break;
+      }
+      if (cursor < spanMax) emitCurb(cursor, spanMax);
+    } else {
+      const curbMesh = new THREE.Mesh(boxGeo, matCurb);
+      curbMesh.scale.set(adjCurbW, 0.181, adjCurbD);
+      curbMesh.position.set(adjCurbX, 0.0545, adjCurbZ);
+      group.add(curbMesh);
+    }
   };
 
   const createHorizontalArcGeo = (
@@ -6561,28 +6608,28 @@ export function createChunk(
     const zEnd = bottomEwActive || bottomNodeMask.armCount > 0 ? halfBlock - getSidewalkTrim(bottomNodeMask) : halfBlock;
     const len = Math.max(0.5, zEnd - zStart);
     const midZ = (zStart + zEnd) / 2;
-    addSidewalkWithCurb(-halfBlock + swMid, midZ, SIDEWALK_WIDTH, len, -halfBlock + swInner + 0.12, midZ, 0.24, len);
+    addSidewalkWithCurb(-halfBlock + swMid, midZ, SIDEWALK_WIDTH, len, -halfBlock + swInner + 0.12, midZ, 0.24, len, drivewayGapsFor('W'));
   }
   if (rightNsActive) {
     const zStart = mask.hasWestEdge || rightNodeMask.armCount > 0 ? -halfBlock + getSidewalkTrim(rightNodeMask) : -halfBlock;
     const zEnd = bottomEwActive || bottomRightNodeMask.armCount > 0 ? halfBlock - getSidewalkTrim(bottomRightNodeMask) : halfBlock;
     const len = Math.max(0.5, zEnd - zStart);
     const midZ = (zStart + zEnd) / 2;
-    addSidewalkWithCurb(halfBlock - swMid, midZ, SIDEWALK_WIDTH, len, halfBlock - swInner - 0.12, midZ, 0.24, len);
+    addSidewalkWithCurb(halfBlock - swMid, midZ, SIDEWALK_WIDTH, len, halfBlock - swInner - 0.12, midZ, 0.24, len, drivewayGapsFor('E'));
   }
   if (mask.hasWestEdge) {
     const xStart = mask.hasNorthEdge || topNodeMask.armCount > 0 ? -halfBlock + getSidewalkTrim(topNodeMask) : -halfBlock;
     const xEnd = rightNsActive || rightNodeMask.armCount > 0 ? halfBlock - getSidewalkTrim(rightNodeMask) : halfBlock;
     const len = Math.max(0.5, xEnd - xStart);
     const midX = (xStart + xEnd) / 2;
-    addSidewalkWithCurb(midX, -halfBlock + swMid, len, SIDEWALK_WIDTH, midX, -halfBlock + swInner + 0.12, len, 0.24);
+    addSidewalkWithCurb(midX, -halfBlock + swMid, len, SIDEWALK_WIDTH, midX, -halfBlock + swInner + 0.12, len, 0.24, drivewayGapsFor('N'));
   }
   if (bottomEwActive) {
     const xStart = mask.hasNorthEdge || bottomNodeMask.armCount > 0 ? -halfBlock + getSidewalkTrim(bottomNodeMask) : -halfBlock;
     const xEnd = rightNsActive || bottomRightNodeMask.armCount > 0 ? halfBlock - getSidewalkTrim(bottomRightNodeMask) : halfBlock;
     const len = Math.max(0.5, xEnd - xStart);
     const midX = (xStart + xEnd) / 2;
-    addSidewalkWithCurb(midX, halfBlock - swMid, len, SIDEWALK_WIDTH, midX, halfBlock - swInner - 0.12, len, 0.24);
+    addSidewalkWithCurb(midX, halfBlock - swMid, len, SIDEWALK_WIDTH, midX, halfBlock - swInner - 0.12, len, 0.24, drivewayGapsFor('S'));
   }
 
   const cornerConfigs: readonly [boolean, boolean, typeof mask, number, number, number, number][] = [
@@ -7036,10 +7083,11 @@ export function createChunk(
           group.add(beltSw);
 
           // Low edge trim separating the concrete sidewalk from the grass parkway
-          const borderEdge = side * (lawnInner - 0.08);
+          // (inset from the outer sidewalk edge and raised clear above the slab to avoid z-fighting)
+          const borderEdge = side * (lawnInner - 0.10);
           const swBorder = new THREE.Mesh(boxGeo, matCurb);
-          swBorder.scale.set(alongX ? swLen : 0.16, 0.162, alongX ? 0.16 : swLen);
-          swBorder.position.set(alongX ? swMidPos : borderEdge, 0.041, alongX ? borderEdge : swMidPos);
+          swBorder.scale.set(alongX ? swLen : 0.16, 0.18, alongX ? 0.16 : swLen);
+          swBorder.position.set(alongX ? swMidPos : borderEdge, 0.045, alongX ? borderEdge : swMidPos);
           group.add(swBorder);
 
           // Matching expansion joints along the sidewalk
@@ -7140,12 +7188,12 @@ export function createChunk(
 
         // Low border curbs along the grass edge of the L-shaped sidewalk
         const edgeX = new THREE.Mesh(boxGeo, matCurb);
-        edgeX.scale.set(lawnDepth, 0.162, 0.16);
-        edgeX.position.set(sx * lawnCenter, 0.041, sz * (lawnInner - 0.08));
+        edgeX.scale.set(lawnDepth, 0.18, 0.16);
+        edgeX.position.set(sx * lawnCenter, 0.045, sz * (lawnInner - 0.10));
         group.add(edgeX);
         const edgeZ = new THREE.Mesh(boxGeo, matCurb);
-        edgeZ.scale.set(0.16, 0.162, lawnDepth);
-        edgeZ.position.set(sx * (lawnInner - 0.08), 0.041, sz * lawnCenter);
+        edgeZ.scale.set(0.16, 0.18, lawnDepth);
+        edgeZ.position.set(sx * (lawnInner - 0.10), 0.045, sz * lawnCenter);
         group.add(edgeZ);
 
         if (cMask.armCount === 0) {
@@ -7160,9 +7208,10 @@ export function createChunk(
     }
     // Lush green boulevard strip along the suburb-facing edge so concrete softens into lawns
     if (isCityBorder) {
+      // Kept below the concrete pads (top 0.20 vs 0.22+) and clear of the lot edge so nothing is coplanar
       const greenStrip = new THREE.Mesh(boxGeo, matGrass);
-      greenStrip.scale.set(LOT_HALF * 2 - 1.5, 0.22, 4.6);
-      greenStrip.position.set(0, 0.11, LOT_HALF - 2.3);
+      greenStrip.scale.set(LOT_HALF * 2 - 1.5, 0.2, 4.4);
+      greenStrip.position.set(0, 0.1, LOT_HALF - 2.35);
       group.add(greenStrip);
       for (const bx of [-16, -8, 0, 8, 16]) {
         const hedge = new THREE.Mesh(boxGeo, matLeafDark);
