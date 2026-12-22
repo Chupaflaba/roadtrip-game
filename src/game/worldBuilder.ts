@@ -4977,13 +4977,15 @@ export function createChunk(
       }
 
       // Extra interior touches: Ice Cream Freezer, ATM, Shopping Baskets, Browsing Customers
+      // Ice cream freezer sits against the front wall, right next to the ATM, facing into the store
       const freezer = new THREE.Mesh(boxGeo, martMat('freezerWhite', 0xf1f5f9, { roughness: 0.55 }));
       freezer.scale.set(2.8, 0.5, 1.3);
-      freezer.position.set(4.0, floorY + 0.25, -8.5);
+      freezer.position.set(16.45, floorY + 0.25, -6.68);
       freezer.userData.solid = { halfW: 1.45, halfD: 0.7 };
       parent.add(freezer);
       const freezerWell = new THREE.Group();
-      freezerWell.position.set(4.0, floorY, -8.5);
+      freezerWell.position.set(16.45, floorY, -6.68);
+      freezerWell.rotation.y = Math.PI;
       parent.add(freezerWell);
       addPart(freezerWell, boxGeo, martMat('freezerBlue', 0x0369a1, { roughness: 0.5 }), 2.86, 0.18, 1.36, 0, 0.09, 0);
       addPart(freezerWell, boxGeo, matMartSlate, 2.8, 0.44, 0.14, 0, 0.68, -0.58);
@@ -5021,8 +5023,8 @@ export function createChunk(
         addPart(freezerWell, boxGeo, matSteel, 1.32, 0.07, 0.06, lidX, 0.95, 0.55);
         addPart(freezerWell, boxGeo, matSteel, 0.3, 0.05, 0.07, lidX + (lidX < 0 ? 0.4 : -0.4), 1.0, 0.5);
       }
-      addShopSignBoard('ICE CREAM', '#0369a1', '#e0f2fe', '#7dd3fc', 1.8, 0.48, 4.0, floorY + 0.62, -7.82);
-      addMartItem('ice_cream', 4.0, floorY + 0.95, -7.2);
+      addShopSignBoard('ICE CREAM', '#0369a1', '#e0f2fe', '#7dd3fc', 1.8, 0.48, 16.45, floorY + 0.62, -7.4, Math.PI);
+      addMartItem('ice_cream', 16.45, floorY + 0.95, -7.95);
       // Gondola snack & chip pickup zones (well spaced on both sides!)
       addMartItem('candy', 0.05, floorY + 1.0, -13.9);
       addMartItem('donuts', 0.05, floorY + 1.0, -17.6);
@@ -5034,13 +5036,14 @@ export function createChunk(
       addShopSignBoard('CANDY · DONUTS', '#7c2d12', '#fef3c7', '#facc15', 1.55, 0.34, 1.2, floorY + 2.48, -12.35);
       addShopSignBoard('CHIPS · PRETZELS', '#1e3a8a', '#fef08a', '#60a5fa', 1.65, 0.34, 6.8, floorY + 2.48, -12.35);
 
+      // ATM backs onto the front wall in the front-right corner, right beside the ice cream freezer
       const atm = new THREE.Mesh(boxGeo, matStationBlue);
       atm.scale.set(1.0, 1.95, 0.85);
-      atm.position.set(17.2, floorY + 0.98, -7.4);
+      atm.position.set(18.55, floorY + 0.98, -6.46);
       atm.userData.solid = { halfW: 0.54, halfD: 0.46 };
       parent.add(atm);
       const atmGrp = new THREE.Group();
-      atmGrp.position.set(17.2, floorY, -7.4);
+      atmGrp.position.set(18.55, floorY, -6.46);
       atmGrp.rotation.y = Math.PI;
       parent.add(atmGrp);
       addPart(atmGrp, boxGeo, martMat('atmFace', 0x1e3a8a, { roughness: 0.5 }), 0.9, 1.78, 0.08, 0, 0.98, 0.42);
@@ -5060,7 +5063,7 @@ export function createChunk(
       addPart(atmGrp, boxGeo, martMat('atmSlot', 0x0f172a, { roughness: 0.5 }), 0.52, 0.08, 0.05, -0.05, 0.64, 0.46);
       addPart(atmGrp, boxGeo, martMat('atmCash', 0x22c55e, { roughness: 0.65 }), 0.42, 0.03, 0.02, -0.05, 0.655, 0.49);
       addPart(atmGrp, boxGeo, martMat('atmReceipt', 0xf8fafc, { roughness: 0.7 }), 0.16, 0.12, 0.02, 0.32, 0.56, 0.47);
-      addShopSignBoard('ATM', '#1d4ed8', '#ffffff', '#93c5fd', 0.9, 0.46, 17.2, floorY + 2.25, -7.55, Math.PI);
+      addShopSignBoard('ATM', '#1d4ed8', '#ffffff', '#93c5fd', 0.9, 0.46, 18.55, floorY + 2.25, -6.95, Math.PI);
 
       // Stack of red shopping baskets with rims, side handle slots & arched handles
       const matBasketRed = martMat('basketRed', 0xb91c1c, { roughness: 0.6 });

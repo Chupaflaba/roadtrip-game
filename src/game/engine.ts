@@ -5623,7 +5623,7 @@ export function mountRoadTripEngine(
               const def = STORE_ITEMS[nearIt.it.itemId];
               interactPrompt = hasBasket
                 ? `Add ${def.name} ($${def.price}) to basket [${basketItems.length}/10]`
-                : `Grab basket & add ${def.name} ($${def.price})`;
+                : `Grab a shopping basket first (${def.name} $${def.price})`;
             } else {
               interactPrompt = nearIt.it.label;
             }
@@ -5941,20 +5941,21 @@ export function mountRoadTripEngine(
           return true;
         }
         if (near.it.kind === 'mart_item' && near.it.itemId) {
+          if (!hasBasket) {
+            sim.eventToast = 'Grab a shopping basket first! The basket stack is by the front wall near the entrance.';
+            sim.eventToastTimer = 2.8;
+            return true;
+          }
           const def = STORE_ITEMS[near.it.itemId];
           if (basketItems.length >= 10) {
             sim.eventToast = 'Your basket is full (10/10)! Bring it to the cashier to pay.';
             sim.eventToastTimer = 2.8;
             return true;
           }
-          const grabbedBasketNow = !hasBasket;
-          hasBasket = true;
           basketItems.push(near.it.itemId);
           syncBasketVisuals();
           audio.playDoorToggle();
-          sim.eventToast = grabbedBasketNow
-            ? `Grabbed basket · Added ${def.name} ($${def.price}) [${basketItems.length}/10 · $${basketTotal()}]`
-            : `Added ${def.name} to basket [${basketItems.length}/10 · $${basketTotal()}]`;
+          sim.eventToast = `Added ${def.name} to basket [${basketItems.length}/10 · $${basketTotal()}]`;
           sim.eventToastTimer = 2.6;
           return true;
         }
