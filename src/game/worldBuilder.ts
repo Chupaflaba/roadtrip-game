@@ -4407,16 +4407,19 @@ export function createChunk(
         const bodyMat = martMat(`chipbag-${pal.body}`, pal.body, { roughness: 0.4 });
         const crimpMat = martMat(`chipcrimp-${pal.body}`, pal.body, { roughness: 0.35 });
         const bandMat = martMat(`chipband-${pal.band}`, pal.band, { roughness: 0.5 });
-        // Puffed foil bag with crimped top and bottom seams
-        addPart(bag, sphereGeo, bodyMat, 0.44, 0.44, 0.2, 0, 0, 0);
-        addPart(bag, boxGeo, crimpMat, 0.36, 0.06, 0.07, 0, 0.225, 0);
-        addPart(bag, boxGeo, crimpMat, 0.36, 0.06, 0.07, 0, -0.225, 0);
-        // Colour band, round logo and two golden chips on the front
-        addPart(bag, boxGeo, bandMat, 0.32, 0.15, 0.21, 0, -0.05, 0.004);
-        addPart(bag, cylGeo, martMat(`chiplogo-${pal.logo}`, pal.logo, { roughness: 0.45 }), 0.15, 0.02, 0.15, 0, 0.105, 0.1, Math.PI / 2, 0, 0);
-        addPart(bag, cylGeo, bandMat, 0.09, 0.02, 0.09, 0, 0.105, 0.108, Math.PI / 2, 0, 0);
-        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, -0.06, -0.055, 0.114, 0, 0, 0.3);
-        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, 0.06, -0.04, 0.115, 0, 0, -0.2);
+        // Square pillow-style foil bag: rectangular body, puffed centre and sealed edge seams
+        addPart(bag, boxGeo, bodyMat, 0.44, 0.4, 0.15, 0, 0, 0);
+        addPart(bag, sphereGeo, bodyMat, 0.38, 0.38, 0.22, 0, 0, 0);
+        addPart(bag, boxGeo, crimpMat, 0.38, 0.055, 0.06, 0, 0.22, 0);
+        addPart(bag, boxGeo, crimpMat, 0.38, 0.055, 0.06, 0, -0.22, 0);
+        addPart(bag, boxGeo, crimpMat, 0.025, 0.36, 0.055, 0.22, 0, 0);
+        addPart(bag, boxGeo, crimpMat, 0.025, 0.36, 0.055, -0.22, 0, 0);
+        // Colour band, square brand badge and two golden chips on the front
+        addPart(bag, boxGeo, bandMat, 0.32, 0.14, 0.04, 0, -0.05, 0.1);
+        addPart(bag, boxGeo, martMat(`chiplogo-${pal.logo}`, pal.logo, { roughness: 0.45 }), 0.16, 0.14, 0.025, 0, 0.09, 0.112);
+        addPart(bag, boxGeo, bandMat, 0.1, 0.08, 0.03, 0, 0.09, 0.12);
+        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, -0.06, -0.055, 0.124, 0, 0, 0.3);
+        addPart(bag, sphereGeo, martMat('chipPic', 0xfbbf24, { roughness: 0.5 }), 0.1, 0.075, 0.02, 0.06, -0.04, 0.124, 0, 0, -0.2);
         g.add(bag);
       };
       const buildPretzelBag = (g: THREE.Object3D, x: number, y: number, z: number, ry: number, variant = 0) => {
