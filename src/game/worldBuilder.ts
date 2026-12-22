@@ -6289,7 +6289,7 @@ export function createChunk(
         seg.position.set(mid, centerY, cross);
       } else {
         seg.scale.set(acrossW, thick, b - a);
-        seg.position.set(mid, centerY, cross);
+        seg.position.set(cross, centerY, mid);
       }
       group.add(seg);
     };
