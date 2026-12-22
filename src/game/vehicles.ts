@@ -7,6 +7,27 @@ import {
 } from './materials';
 import type { VehicleKind } from './types';
 
+const sharedTrafficMatCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Shared materials for traffic and parked vehicles so identical cars reuse one material. */
+function sharedTrafficMat(
+  key: string,
+  params: THREE.MeshStandardMaterialParameters,
+): THREE.MeshStandardMaterial {
+  let m = sharedTrafficMatCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial(params);
+    m.userData.shared = true;
+    sharedTrafficMatCache.set(key, m);
+  }
+  return m;
+}
+const pickupWheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.32, 12);
+pickupWheelGeo.rotateZ(Math.PI / 2);
+pickupWheelGeo.userData.shared = true;
+const truckWheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 12);
+truckWheelGeo.rotateZ(Math.PI / 2);
+truckWheelGeo.userData.shared = true;
+
 export function buildPlayerCar(assets: SharedAssets): {
   group: THREE.Group;
   bodyGroup: THREE.Group;
@@ -178,9 +199,9 @@ export function buildTrafficMesh(
 ): { group: THREE.Group; length: number; width: number } {
   const { boxGeo, cylGeo, sphereGeo, wheelGeo, carCabinMat, wheelMat, polBlack, headLightMat } = assets;
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55, metalness: 0.15 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 13358561, roughness: 0.3, metalness: 0.55 });
-  const cargoMat = new THREE.MeshStandardMaterial({ color: 16317180, roughness: 0.78 });
+  const mat = sharedTrafficMat(`body:${colorHex}`, { color: colorHex, roughness: 0.55, metalness: 0.15 });
+  const chromeMat = sharedTrafficMat('chrome', { color: 13358561, roughness: 0.3, metalness: 0.55 });
+  const cargoMat = sharedTrafficMat('cargo', { color: 16317180, roughness: 0.78 });
 
   if (kind === 'sedan') {
     const body = new THREE.Mesh(boxGeo, mat);
@@ -232,10 +253,8 @@ export function buildTrafficMesh(
       [-1.08, 0.44, -1.55],
       [1.08, 0.44, -1.55],
     ];
-    const bigWheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.32, 12);
-    bigWheelGeo.rotateZ(Math.PI / 2);
     for (const [wx, wy, wz] of truckWheels) {
-      const w = new THREE.Mesh(bigWheelGeo, wheelMat);
+      const w = new THREE.Mesh(pickupWheelGeo, wheelMat);
       w.position.set(wx, wy, wz);
       g.add(w);
     }
@@ -255,7 +274,7 @@ export function buildTrafficMesh(
     vanWindshield.scale.set(1.9, 0.72, 0.95);
     vanWindshield.position.set(0, 1.48, 2.15);
     g.add(vanWindshield);
-    const stripeMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 });
+    const stripeMat = sharedTrafficMat(`stripe:${colorHex}`, { color: colorHex, roughness: 0.6 });
     const sideStripe = new THREE.Mesh(boxGeo, stripeMat);
     sideStripe.scale.set(2.16, 0.28, 4.85);
     sideStripe.position.set(0, 1.05, -0.15);
@@ -303,10 +322,8 @@ export function buildTrafficMesh(
       [-1.14, 0.46, -2.75],
       [1.14, 0.46, -2.75],
     ];
-    const heavyWheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 12);
-    heavyWheelGeo.rotateZ(Math.PI / 2);
     for (const [wx, wy, wz] of truckWheels) {
-      const w = new THREE.Mesh(heavyWheelGeo, wheelMat);
+      const w = new THREE.Mesh(truckWheelGeo, wheelMat);
       w.position.set(wx, wy, wz);
       g.add(w);
     }

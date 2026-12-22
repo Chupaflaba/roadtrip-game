@@ -40,6 +40,46 @@ import {
   getEdgePresence,
 } from './worldLogic';
 
+/**
+ * Unit cube with merged draw groups for signs. It has the same vertices, UVs
+ * and normals as BoxGeometry, but the flat side faces share one group, so a
+ * sign board costs 2 draw calls instead of 6. Shared by all chunks.
+ */
+function makeSignBoxGeo(
+  groups: readonly [start: number, count: number, materialIndex: number][],
+): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  geo.clearGroups();
+  for (const [start, count, materialIndex] of groups) {
+    geo.addGroup(start, count, materialIndex);
+  }
+  geo.userData.shared = true;
+  return geo;
+}
+// BoxGeometry face order: +x, -x, +y, -y, +z, -z (6 indices each)
+const signBoardGeo = makeSignBoxGeo([[0, 24, 0], [24, 12, 1]]); // sides, then +z/-z face
+const signPlateGeo = makeSignBoxGeo([[0, 24, 0], [24, 6, 1], [30, 6, 0]]); // one textured +z face
+const signGantryGeo = makeSignBoxGeo([[0, 24, 0], [24, 6, 1], [30, 6, 2]]); // +z and -z faces
+
+const sharedStdMatCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Shared, never-disposed material for repeated props (identical params = identical look). */
+function sharedStdMat(
+  key: string,
+  params: THREE.MeshStandardMaterialParameters,
+  sharedMats?: Set<THREE.Material>,
+): THREE.MeshStandardMaterial {
+  let m = sharedStdMatCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial(params);
+    m.userData.shared = true;
+    sharedStdMatCache.set(key, m);
+    sharedMats?.add(m);
+  }
+  return m;
+}
+const signFaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const streetSignMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
 export interface WorldBuilderContext {
   assets: SharedAssets;
   sharedMats?: Set<THREE.Material>;
@@ -1173,35 +1213,44 @@ export function createChunk(
     post.position.set(x, 1.55, z);
     post.userData.solid = { halfW: 0.24, halfD: 0.24, walkThru: true };
     parent.add(post);
-    const makeStreetTex = (label: string) =>
-      createRectSignTexture(
-        1.75,
-        0.36,
-        (ctx, cw, ch) => {
-          ctx.fillStyle = '#14532d';
-          ctx.fillRect(0, 0, cw, ch);
-          ctx.strokeStyle = '#f8fafc';
-          ctx.lineWidth = Math.max(5, Math.round(ch * 0.07));
-          ctx.strokeRect(8, 8, cw - 16, ch - 16);
-          ctx.fillStyle = '#f8fafc';
-          let fontSize = Math.round(ch * 0.56);
-          ctx.font = `bold ${fontSize}px sans-serif`;
-          const maxW = cw - 36;
-          const m = ctx.measureText(label);
-          if (m.width > maxW && m.width > 0) {
-            fontSize = Math.max(18, Math.floor((fontSize * maxW) / m.width));
-            ctx.font = `bold ${fontSize}px sans-serif`;
-          }
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(label, cw / 2, ch / 2 + 2);
-        },
-        maxAnisotropy,
-      );
-    const nsTex = makeStreetTex(nsName);
-    const ewTex = makeStreetTex(ewName);
-    const nsMat = new THREE.MeshStandardMaterial({ map: nsTex, roughness: 0.5 });
-    const ewMat = new THREE.MeshStandardMaterial({ map: ewTex, roughness: 0.5 });
+    const makeStreetMat = (label: string) => {
+      const cacheKey = `street|${label}|${maxAnisotropy}`;
+      let mat = streetSignMatCache.get(cacheKey);
+      if (!mat) {
+        const tex = createRectSignTexture(
+          1.75,
+          0.36,
+          (c, cw, ch) => {
+            c.fillStyle = '#14532d';
+            c.fillRect(0, 0, cw, ch);
+            c.strokeStyle = '#f8fafc';
+            c.lineWidth = Math.max(5, Math.round(ch * 0.07));
+            c.strokeRect(8, 8, cw - 16, ch - 16);
+            c.fillStyle = '#f8fafc';
+            let fontSize = Math.round(ch * 0.56);
+            c.font = `bold ${fontSize}px sans-serif`;
+            const maxW = cw - 36;
+            const m = c.measureText(label);
+            if (m.width > maxW && m.width > 0) {
+              fontSize = Math.max(18, Math.floor((fontSize * maxW) / m.width));
+              c.font = `bold ${fontSize}px sans-serif`;
+            }
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(label, cw / 2, ch / 2 + 2);
+          },
+          maxAnisotropy,
+        );
+        tex.userData.shared = true;
+        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+        mat.userData.shared = true;
+        streetSignMatCache.set(cacheKey, mat);
+        ctx.sharedMats?.add(mat);
+      }
+      return mat;
+    };
+    const nsMat = makeStreetMat(nsName);
+    const ewMat = makeStreetMat(ewName);
     const blade1 = new THREE.Mesh(boxGeo, nsMat);
     blade1.scale.set(1.75, 0.36, 0.06);
     blade1.position.set(x, 3.05, z);
@@ -2683,29 +2732,19 @@ export function createChunk(
       stopBar.position.set(-4.45, -0.105, 0.5);
       signGroup.add(stopBar);
     } else if (kind === 'speed') {
-      const plate = new THREE.Mesh(boxGeo, [
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        matSpeedLimit,
-        matSignBack,
-      ]);
+      const plate = new THREE.Mesh(signPlateGeo, [matSignBack, matSpeedLimit]);
       plate.scale.set(0.86, 1.08, 0.07);
       plate.position.set(0, 2.65, 0.06);
+      plate.matrixAutoUpdate = false;
+      plate.updateMatrix();
       signGroup.add(plate);
     } else {
-      const diamond = new THREE.Mesh(boxGeo, [
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        matPedCross,
-        matSignBack,
-      ]);
+      const diamond = new THREE.Mesh(signPlateGeo, [matSignBack, matPedCross]);
       diamond.scale.set(0.84, 0.84, 0.07);
       diamond.rotation.z = Math.PI / 4;
       diamond.position.set(0, 2.68, 0.06);
+      diamond.matrixAutoUpdate = false;
+      diamond.updateMatrix();
       signGroup.add(diamond);
     }
     parent.add(signGroup);
@@ -2752,66 +2791,69 @@ export function createChunk(
       z: number,
       rotY = 0,
     ) => {
-      const tex = createRectSignTexture(
-        w,
-        h,
-        (c, cw, ch) => {
-          c.fillStyle = bgHex;
-          c.fillRect(0, 0, cw, ch);
-          const minSide = Math.min(cw, ch);
-          const strokeW = Math.max(4, Math.round(minSide * 0.08));
-          c.strokeStyle = borderHex;
-          c.lineWidth = strokeW;
-          const inset = Math.round(strokeW * 0.75);
-          c.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
-          c.fillStyle = fgHex;
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          const lines = label.split('\n');
-          const padX = Math.max(16, inset * 2 + 12);
-          const maxTextW = Math.max(32, cw - padX * 2);
-          const maxLineH = (ch - inset * 2 - 10) / lines.length;
-          let fontSize = Math.floor(maxLineH * (lines.length === 1 ? 0.68 : 0.76));
-          fontSize = Math.max(16, fontSize);
-          c.font = `bold ${fontSize}px sans-serif`;
-          let widest = 0;
-          for (const line of lines) {
-            const mw = c.measureText(line).width;
-            if (mw > widest) widest = mw;
-          }
-          if (widest > maxTextW && widest > 0) {
-            fontSize = Math.max(14, Math.floor((fontSize * maxTextW) / widest));
+      const cacheKey = `${label}|${bgHex}|${fgHex}|${borderHex}|${w}|${h}|${maxAnisotropy}`;
+      let faceMat = signFaceMatCache.get(cacheKey);
+      if (!faceMat) {
+        const tex = createRectSignTexture(
+          w,
+          h,
+          (c, cw, ch) => {
+            c.fillStyle = bgHex;
+            c.fillRect(0, 0, cw, ch);
+            const minSide = Math.min(cw, ch);
+            const strokeW = Math.max(4, Math.round(minSide * 0.08));
+            c.strokeStyle = borderHex;
+            c.lineWidth = strokeW;
+            const inset = Math.round(strokeW * 0.75);
+            c.strokeRect(inset, inset, cw - inset * 2, ch - inset * 2);
+            c.fillStyle = fgHex;
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            const lines = label.split('\n');
+            const padX = Math.max(16, inset * 2 + 12);
+            const maxTextW = Math.max(32, cw - padX * 2);
+            const maxLineH = (ch - inset * 2 - 10) / lines.length;
+            let fontSize = Math.floor(maxLineH * (lines.length === 1 ? 0.68 : 0.76));
+            fontSize = Math.max(16, fontSize);
             c.font = `bold ${fontSize}px sans-serif`;
-          }
-          if (lines.length === 1) {
-            c.fillText(lines[0], cw / 2, ch / 2 + 1);
-          } else {
-            const lineStep = fontSize * 1.12;
-            const startY = ch / 2 - ((lines.length - 1) * lineStep) / 2;
-            for (let li = 0; li < lines.length; li++) {
-              c.fillText(lines[li], cw / 2, startY + li * lineStep);
+            let widest = 0;
+            for (const line of lines) {
+              const mw = c.measureText(line).width;
+              if (mw > widest) widest = mw;
             }
-          }
-        },
-        maxAnisotropy,
-      );
-      const faceMat = new THREE.MeshStandardMaterial({
-        map: tex,
-        emissive: new THREE.Color(bgHex),
-        emissiveIntensity: 0.25,
-        roughness: 0.5,
-      });
-      const board = new THREE.Mesh(boxGeo, [
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        matSignBack,
-        faceMat,
-        faceMat,
-      ]);
+            if (widest > maxTextW && widest > 0) {
+              fontSize = Math.max(14, Math.floor((fontSize * maxTextW) / widest));
+              c.font = `bold ${fontSize}px sans-serif`;
+            }
+            if (lines.length === 1) {
+              c.fillText(lines[0], cw / 2, ch / 2 + 1);
+            } else {
+              const lineStep = fontSize * 1.12;
+              const startY = ch / 2 - ((lines.length - 1) * lineStep) / 2;
+              for (let li = 0; li < lines.length; li++) {
+                c.fillText(lines[li], cw / 2, startY + li * lineStep);
+              }
+            }
+          },
+          maxAnisotropy,
+        );
+        tex.userData.shared = true;
+        faceMat = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissive: new THREE.Color(bgHex),
+          emissiveIntensity: 0.25,
+          roughness: 0.5,
+        });
+        faceMat.userData.shared = true;
+        signFaceMatCache.set(cacheKey, faceMat);
+        ctx.sharedMats?.add(faceMat);
+      }
+      const board = new THREE.Mesh(signBoardGeo, [matSignBack, faceMat]);
+      board.matrixAutoUpdate = false;
       board.scale.set(w, h, 0.28);
       board.position.set(x, y, z);
       board.rotation.y = rotY;
+      board.updateMatrix();
       parent.add(board);
     };
 
@@ -2841,12 +2883,11 @@ export function createChunk(
       doorMat.position.set(bx + bw * 0.28, 0.23, frontZ + outDir * 0.75);
       parent.add(doorMat);
       windowItemColors.forEach((col, idx) => {
-        const itemMat = new THREE.MeshStandardMaterial({
-          color: col,
-          emissive: col,
-          emissiveIntensity: 0.22,
-          roughness: 0.6,
-        });
+        const itemMat = sharedStdMat(
+          `shopItem:${col}`,
+          { color: col, emissive: col, emissiveIntensity: 0.22, roughness: 0.6 },
+          ctx.sharedMats,
+        );
         const item = new THREE.Mesh(boxGeo, itemMat);
         item.scale.set(0.65, 0.55 + (idx % 2) * 0.25, 0.45);
         item.position.set(bx - bw * 0.22 + idx * 1.15, 1.15, frontZ + outDir * 0.24);
@@ -3266,7 +3307,10 @@ export function createChunk(
       const boxCols = [14427686, 2450411, 16096779];
       boxCols.forEach((col, i) => {
         const bx = (i - 1) * 0.54;
-        const body = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 }));
+        const body = new THREE.Mesh(
+          boxGeo,
+          sharedStdMat(`newsBox:${col}`, { color: col, roughness: 0.55 }, ctx.sharedMats),
+        );
         body.scale.set(0.48, 1.05, 0.44);
         body.position.set(bx, 0.525, 0);
         g.add(body);
@@ -4314,24 +4358,20 @@ export function createChunk(
       }
 
       // ---- Detailed Quick Mart interior models ----
-      const martMatCache = new Map<string, THREE.MeshStandardMaterial>();
       const martMat = (
         key: string,
         color: number,
         opts?: { roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number },
       ) => {
-        let m = martMatCache.get(key);
-        if (!m) {
-          m = new THREE.MeshStandardMaterial({
-            color,
-            roughness: opts?.roughness ?? 0.6,
-            metalness: opts?.metalness ?? 0,
-            emissive: opts?.emissive ?? 0x000000,
-            emissiveIntensity: opts?.emissive !== undefined ? (opts.emissiveIntensity ?? 0.4) : 0,
-          });
-          martMatCache.set(key, m);
-        }
-        return m;
+        const roughness = opts?.roughness ?? 0.6;
+        const metalness = opts?.metalness ?? 0;
+        const emissive = opts?.emissive ?? 0x000000;
+        const emissiveIntensity = opts?.emissive !== undefined ? (opts.emissiveIntensity ?? 0.4) : 0;
+        return sharedStdMat(
+          `mart:${key}:${color}:${roughness}:${metalness}:${emissive}:${emissiveIntensity}`,
+          { color, roughness, metalness, emissive, emissiveIntensity },
+          ctx.sharedMats,
+        );
       };
       const addPart = (
         target: THREE.Object3D,
@@ -5178,7 +5218,7 @@ export function createChunk(
           w: 16,
           d: 13,
           h: 8.5 + h1 * 4,
-          mat: new THREE.MeshStandardMaterial({ color: 16708551, roughness: 0.88 }),
+          mat: sharedStdMat('shopWall:16708551', { color: 16708551, roughness: 0.88 }, ctx.sharedMats),
           signBg: '#b45309',
           signFg: '#fef9c3',
           signBorder: '#f59e0b',
@@ -5210,7 +5250,7 @@ export function createChunk(
           w: 16,
           d: 12,
           h: 8 + h2 * 4,
-          mat: new THREE.MeshStandardMaterial({ color: 3223169, roughness: 0.85 }),
+          mat: sharedStdMat('shopWall:3223169', { color: 3223169, roughness: 0.85 }, ctx.sharedMats),
           signBg: '#701a75',
           signFg: '#38bdf8',
           signBorder: '#f43f5e',
@@ -5375,7 +5415,7 @@ export function createChunk(
           w: 16,
           d: 13,
           h: 8.5 + h1 * 4,
-          mat: new THREE.MeshStandardMaterial({ color: 14482663, roughness: 0.88 }),
+          mat: sharedStdMat('shopWall:14482663', { color: 14482663, roughness: 0.88 }, ctx.sharedMats),
           signBg: '#166534',
           signFg: '#fef08a',
           signBorder: '#4ade80',
@@ -5541,7 +5581,7 @@ export function createChunk(
       barberPoleColors.forEach((col, idx) => {
         const ring = new THREE.Mesh(
           cylGeo,
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.2 }),
+          sharedStdMat(`poleRing:${col}`, { color: col, emissive: col, emissiveIntensity: 0.2 }, ctx.sharedMats),
         );
         ring.scale.set(0.32, 0.34, 0.32);
         ring.position.set(-18.5, 1.1 + idx * 0.34, 4.2);
@@ -6770,14 +6810,7 @@ export function createChunk(
           emissiveIntensity: 0.25,
           roughness: 0.5,
         });
-        const gantrySign = new THREE.Mesh(boxGeo, [
-          matSignBack,
-          matSignBack,
-          matSignBack,
-          matSignBack,
-          frontFace,
-          backFace,
-        ]);
+        const gantrySign = new THREE.Mesh(signGantryGeo, [matSignBack, frontFace, backFace]);
         gantrySign.scale.set(9.4, 2.1, 0.26);
         gantrySign.position.set(archX, 8.89, archZ);
         group.add(gantrySign);
@@ -7053,6 +7086,8 @@ export function createChunk(
   collectSolidColliders(group, colliders);
 
   batchChunkStaticMeshes(group, skipRoots, assets, ctx.sharedMats);
+  // Chunk roots never move again, so skip their per-frame matrix recompute
+  group.matrixAutoUpdate = false;
 
   return { key, gx, gz, biome, group, colliders };
 }
@@ -7186,6 +7221,7 @@ function batchChunkStaticMeshes(
       }
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
+      im.matrixAutoUpdate = false;
       group.add(im);
       for (let i = 0; i < b.meshes.length; i++) {
         meshesToRemove.push(b.meshes[i]);
@@ -7206,6 +7242,7 @@ function batchChunkStaticMeshes(
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
+    im.matrixAutoUpdate = false;
     group.add(im);
   }
 
@@ -7230,7 +7267,7 @@ function batchChunkStaticMeshes(
 
   // Free unreferenced non-shared materials replaced by the color-batched InstancedMeshes
   for (const m of replacedMats) {
-    if (!keptMats.has(m) && !(sharedMats && sharedMats.has(m))) {
+    if (!keptMats.has(m) && !(sharedMats && sharedMats.has(m)) && !m.userData?.shared) {
       m.dispose();
     }
   }
@@ -7269,12 +7306,12 @@ function collectSolidColliders(group: THREE.Group, colliders: ColliderBox[]): vo
 export function disposeChunkGroup(group: THREE.Group, sharedGeos: Set<THREE.BufferGeometry>, sharedMats: Set<THREE.Material>): void {
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
-      if (child.geometry && !sharedGeos.has(child.geometry)) {
+      if (child.geometry && !sharedGeos.has(child.geometry) && !child.geometry.userData?.shared) {
         child.geometry.dispose();
       }
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
-        if (m && !sharedMats.has(m)) {
+        if (m && !sharedMats.has(m) && !m.userData?.shared) {
           if (m instanceof THREE.MeshStandardMaterial && m.map) {
             m.map.dispose();
           }
