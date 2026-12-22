@@ -21,27 +21,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: bun install
 
       - name: Typecheck
-        run: npm run lint
+        run: bun run lint
 
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
         run: |
-          npm run build
+          bun run build
           touch dist/.nojekyll
 
       - name: Upload Pages artifact
