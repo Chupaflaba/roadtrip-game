@@ -5920,6 +5920,19 @@ export function createChunk(
         produce.position.set(-16.5 + idx * 1.65, 1, -3.2);
         parent.add(produce);
       });
+      // Barber pole on the promenade beside the barber shop: base plate, post and cap keep it on the ground
+      const bpX = -18.5;
+      const bpZ = 4.2;
+      const bpGround = 0.22; // promenade top
+      const bpBase = new THREE.Mesh(cylGeo, matCurb);
+      bpBase.scale.set(0.54, 0.1, 0.54);
+      bpBase.position.set(bpX, bpGround + 0.05, bpZ);
+      parent.add(bpBase);
+      const bpPost = new THREE.Mesh(cylGeo, matPole);
+      bpPost.scale.set(0.2, 2.42, 0.2);
+      bpPost.position.set(bpX, bpGround + 1.21, bpZ);
+      bpPost.userData.solid = { halfW: 0.28, halfD: 0.28, walkThru: true };
+      parent.add(bpPost);
       const barberPoleColors = [15680580, 16777215, 2450411, 16777215, 15680580];
       barberPoleColors.forEach((col, idx) => {
         const ring = new THREE.Mesh(
@@ -5927,9 +5940,17 @@ export function createChunk(
           sharedStdMat(`poleRing:${col}`, { color: col, emissive: col, emissiveIntensity: 0.2 }, ctx.sharedMats),
         );
         ring.scale.set(0.32, 0.34, 0.32);
-        ring.position.set(-18.5, 1.1 + idx * 0.34, 4.2);
+        ring.position.set(bpX, 1.1 + idx * 0.34, bpZ);
         parent.add(ring);
       });
+      const bpCap = new THREE.Mesh(cylGeo, matPole);
+      bpCap.scale.set(0.36, 0.08, 0.36);
+      bpCap.position.set(bpX, 2.67, bpZ);
+      parent.add(bpCap);
+      const bpFinial = new THREE.Mesh(sphereGeo, matPole);
+      bpFinial.scale.set(0.24, 0.24, 0.24);
+      bpFinial.position.set(bpX, 2.8, bpZ);
+      parent.add(bpFinial);
       const bookCart = new THREE.Mesh(boxGeo, matWood);
       bookCart.scale.set(2.4, 0.95, 1.1);
       bookCart.position.set(12, 0.65, -3.2);

@@ -812,7 +812,7 @@ export function buildBooksRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE.
   P(cylGeo, paper, 0.38, 0.24, 0.38, nX + 0.72, F + 1.65, nZ + 0.85);
   P(sphereGeo, glow(w, 0xfff2c0, 0.75), 0.16, 0.14, 0.16, nX + 0.72, F + 1.56, nZ + 0.85);
   // Open book on the armchair seat
-  P(boxGeo, paper, 0.36, 0.03, 0.28, nX - 0.15, F + 0.515, nZ + 0.15, 0, 0.3);
+  P(boxGeo, paper, 0.36, 0.03, 0.28, nX - 0.15, F + 0.495, nZ + 0.15, 0, 0.3);
   pendant(w, P, tX, tZ, woodDark);
   pendant(w, P, bx + 0.8, zin(1.8), woodDark);
   return g;
@@ -870,7 +870,7 @@ export function buildBarberRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE
     const cz = zin(czOff);
     P(cylGeo, chrome, 0.62, 0.07, 0.62, cx, F + 0.035, cz);
     P(cylGeo, chrome, 0.16, 0.28, 0.16, cx, F + 0.21, cz);
-    P(cylGeo, dark, 0.34, 0.08, 0.34, cx, F + 0.38, cz);
+    P(cylGeo, dark, 0.34, 0.14, 0.34, cx, F + 0.41, cz);
     P(boxGeo, red, 0.8, 0.2, 0.78, cx, F + 0.58, cz, 0, 0, 0, { halfW: 0.55, halfD: 0.55, top: 3 });
     P(boxGeo, red, 0.16, 0.72, 0.8, cx + 0.38, F + 1.05, cz, 0, 0, 0.08);
     P(boxGeo, red, 0.14, 0.24, 0.42, cx + 0.5, F + 1.5, cz);
@@ -881,7 +881,7 @@ export function buildBarberRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE
       P(boxGeo, chrome, 0.07, 0.22, 0.07, cx - 0.02, F + 0.77, cz + sz);
     }
     P(boxGeo, chrome, 0.34, 0.06, 0.46, cx - 0.62, F + 0.22, cz);
-    P(boxGeo, chrome, 0.06, 0.3, 0.08, cx - 0.52, F + 0.35, cz);
+    P(boxGeo, chrome, 0.06, 0.3, 0.08, cx - 0.42, F + 0.35, cz);
   };
   addChair(-1.85);
   addChair(0);
@@ -1043,7 +1043,7 @@ export function buildVinylRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE.
   for (let i = 0; i < 4; i++) P(cylGeo, metal, 0.07, 0.04, 0.07, lcX - 0.05, F + 1.16, ampZ - 0.18 + i * 0.12);
   P(boxGeo, glow(w, 0x4ade80, 0.8), 0.06, 0.04, 0.04, lcX + 0.2, F + 1.13, ampZ - 0.18);
   for (const dz of [-0.42, 0.42]) {
-    P(boxGeo, black, 0.46, 0.68, 0.44, lcX, F + 1.38, ampZ + dz);
+    P(boxGeo, black, 0.46, 0.68, 0.44, lcX, F + 1.36, ampZ + dz);
     P(cylGeo, dark, 0.3, 0.04, 0.3, lcX - 0.24, F + 1.52, ampZ + dz, 0, 0, Math.PI / 2);
     P(cylGeo, dark, 0.16, 0.04, 0.16, lcX - 0.24, F + 1.22, ampZ + dz, 0, 0, Math.PI / 2);
   }
