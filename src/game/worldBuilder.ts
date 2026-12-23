@@ -3204,23 +3204,6 @@ export function createChunk(
           sill.scale.set(winW + 0.5, 0.14, 0.34);
           sill.position.set(wx, y - winH / 2 - 0.18, frontZ + out * 2.2);
           parent.add(sill);
-          // Flower box on the lowest row of front windows
-          if (y === baseY) {
-            const flowerBox = new THREE.Mesh(boxGeo, matWood);
-            flowerBox.scale.set(winW + 0.1, 0.24, 0.36);
-            flowerBox.position.set(wx, y - winH / 2 - 0.02, frontZ + out * 2.35);
-            parent.add(flowerBox);
-            const leaves = new THREE.Mesh(boxGeo, matFoliage1);
-            leaves.scale.set(winW - 0.05, 0.16, 0.28);
-            leaves.position.set(wx, y - winH / 2 + 0.14, frontZ + out * 2.35);
-            parent.add(leaves);
-            for (const bxo of [-winW * 0.28, 0, winW * 0.28]) {
-              const bloom = new THREE.Mesh(sphereGeo, c % 2 === 0 ? matNeonPink : matNeonGold);
-              bloom.scale.set(0.2, 0.2, 0.2);
-              bloom.position.set(wx + bxo, y - winH / 2 + 0.26, frontZ + out * 2.5);
-              parent.add(bloom);
-            }
-          }
         }
       }
       const sideCols = Math.max(1, Math.floor(bd / 4.2));
@@ -5559,7 +5542,8 @@ export function createChunk(
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
         const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.13 : s.z - s.d / 2 - 0.13;
-        addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
+        // Main sign sits between the awning top and the window sill line (no overlap with windows)
+        addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.5, s.x, 4.42, frontZ);
         if (hollowInfo && hollowKind) {
           addHollowAwning(shopWorld, s as ShopSpec);
           const interiorGroup = buildShopInterior(shopWorld, hollowKind, s as ShopSpec, hollowInfo);
@@ -5590,7 +5574,8 @@ export function createChunk(
         const hangSignZ = frontZ + (s.facingSouth ? 1.15 : -1.15);
         const hangWallZ = s.facingSouth ? s.z + s.d / 2 : s.z - s.d / 2;
         const hangArmLen = Math.abs(hangSignZ - hangWallZ);
-        for (const barY of [5.38, 6.12]) {
+        // Hanging sign hangs below the upper windows so it does not cover them
+        for (const barY of [4.2, 4.9]) {
           const hangArm = new THREE.Mesh(boxGeo, matPole);
           hangArm.scale.set(0.1, 0.08, hangArmLen);
           hangArm.position.set(hangX, barY, (hangWallZ + hangSignZ) / 2);
@@ -5604,11 +5589,11 @@ export function createChunk(
           2.3,
           1.15,
           hangX,
-          5.75,
+          4.55,
           hangSignZ,
           Math.PI / 2,
         );
-        // Framed lit and dark windows with flower boxes on upper floors and side walls
+        // Framed lit and dark windows on upper floors and side walls
         addFacadeWindows(s.x, s.z, s.w, s.d, 6.3, bH, s.facingSouth, blockHash(gx + si, gz, 709));
         // A few shops get a sloped hip roof, the rest get rooftop clutter
         const roofPick = blockHash(gx + si * 5, gz + si * 7, 727);
@@ -5626,16 +5611,18 @@ export function createChunk(
           const ghostLabels = ['SODA\n5\u00a2', 'OLD MILL\nFLOUR', 'CITY\nPRINT CO', 'FRESH\nBREAD', 'PAINT\n& TOOLS'];
           const ghost = ghostLabels[Math.floor(blockHash(gx, gz, 739) * ghostLabels.length)];
           const sideDir = s.x < 0 ? 1 : -1;
+          // Place the faded sign on the blank wall strip near the front corner, clear of the side windows
+          const ghostFrontDir = s.facingSouth ? 1 : -1;
           addShopSignBoard(
             ghost,
             '#6b4f3a',
             '#e7d9c4',
             '#8a6a4f',
-            4.6,
-            2.3,
+            2.4,
+            1.6,
             s.x + sideDir * (s.w / 2 + 0.13),
-            6.6 + heightBonus * 1.4,
-            s.z,
+            6.5 + heightBonus * 0.9,
+            s.z + ghostFrontDir * (s.d / 2 - 1.4),
             sideDir > 0 ? Math.PI / 2 : -Math.PI / 2,
           );
           addStaticPerson(
@@ -5821,7 +5808,8 @@ export function createChunk(
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
         const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.13 : s.z - s.d / 2 - 0.13;
-        addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
+        // Main sign sits between the awning top and the window sill line (no overlap with windows)
+        addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.5, s.x, 4.42, frontZ);
         if (hollowInfo && hollowKind) {
           addHollowAwning(shopWorld, s as ShopSpec);
           const interiorGroup = buildShopInterior(shopWorld, hollowKind, s as ShopSpec, hollowInfo);
@@ -5852,7 +5840,8 @@ export function createChunk(
         const hangSignZ = frontZ + (s.facingSouth ? 1.15 : -1.15);
         const hangWallZ = s.facingSouth ? s.z + s.d / 2 : s.z - s.d / 2;
         const hangArmLen = Math.abs(hangSignZ - hangWallZ);
-        for (const barY of [5.38, 6.12]) {
+        // Hanging sign hangs below the upper windows so it does not cover them
+        for (const barY of [4.2, 4.9]) {
           const hangArm = new THREE.Mesh(boxGeo, matPole);
           hangArm.scale.set(0.1, 0.08, hangArmLen);
           hangArm.position.set(hangX, barY, (hangWallZ + hangSignZ) / 2);
@@ -5866,11 +5855,11 @@ export function createChunk(
           2.3,
           1.15,
           hangX,
-          5.75,
+          4.55,
           hangSignZ,
           Math.PI / 2,
         );
-        // Framed lit and dark windows with flower boxes on upper floors and side walls
+        // Framed lit and dark windows on upper floors and side walls
         addFacadeWindows(s.x, s.z, s.w, s.d, 6.3, bH, s.facingSouth, blockHash(gx + si, gz, 709));
         // A few shops get a sloped hip roof, the rest get rooftop clutter
         const roofPick = blockHash(gx + si * 5, gz + si * 7, 727);
@@ -5888,16 +5877,18 @@ export function createChunk(
           const ghostLabels = ['SODA\n5\u00a2', 'OLD MILL\nFLOUR', 'CITY\nPRINT CO', 'FRESH\nBREAD', 'PAINT\n& TOOLS'];
           const ghost = ghostLabels[Math.floor(blockHash(gx, gz, 739) * ghostLabels.length)];
           const sideDir = s.x < 0 ? 1 : -1;
+          // Place the faded sign on the blank wall strip near the front corner, clear of the side windows
+          const ghostFrontDir = s.facingSouth ? 1 : -1;
           addShopSignBoard(
             ghost,
             '#6b4f3a',
             '#e7d9c4',
             '#8a6a4f',
-            4.6,
-            2.3,
+            2.4,
+            1.6,
             s.x + sideDir * (s.w / 2 + 0.13),
-            6.6 + heightBonus * 1.4,
-            s.z,
+            6.5 + heightBonus * 0.9,
+            s.z + ghostFrontDir * (s.d / 2 - 1.4),
             sideDir > 0 ? Math.PI / 2 : -Math.PI / 2,
           );
           addStaticPerson(
