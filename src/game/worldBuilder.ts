@@ -3787,6 +3787,120 @@ export function createChunk(
       pigeons.push({ group, baseX: px, baseY: 0.24, baseZ: pz, phase, flying: false, flyT: 0, dirX: 0, dirZ: 0 });
     };
 
+    // Shop plaza pool: every plaza gets 4 different shops out of these 8, in a seeded random order
+    type PlazaShopDef = {
+      name: string;
+      mat: THREE.Material;
+      signBg: string;
+      signFg: string;
+      signBorder: string;
+      awn1: number;
+      awn2: number;
+      items: number[];
+    };
+    const PLAZA_SHOP_POOL: readonly PlazaShopDef[] = [
+      {
+        name: 'SUNRISE\nBAKERY',
+        mat: sharedStdMat('shopWall:16708551', { color: 16708551, roughness: 0.88 }, ctx.sharedMats),
+        signBg: '#b45309',
+        signFg: '#fef9c3',
+        signBorder: '#f59e0b',
+        awn1: 16096779,
+        awn2: 16708551,
+        items: [14251782, 16498468, 16007006, 16639626],
+      },
+      {
+        name: 'BEAN &\nBREW CAFE',
+        mat: matBrickBrown,
+        signBg: '#14532d',
+        signFg: '#dcfce7',
+        signBorder: '#4ade80',
+        awn1: 1409085,
+        awn2: 16317180,
+        items: [7877903, 2278750, 16436245, 16347926],
+      },
+      {
+        name: 'PIXEL\nARCADE',
+        mat: sharedStdMat('shopWall:3223169', { color: 3223169, roughness: 0.85 }, ctx.sharedMats),
+        signBg: '#701a75',
+        signFg: '#38bdf8',
+        signBorder: '#f43f5e',
+        awn1: 15485081,
+        awn2: 440020,
+        items: [3718648, 16007006, 11032055, 16436245],
+      },
+      {
+        name: 'ACE\nHARDWARE',
+        mat: matBrickRed,
+        signBg: '#991b1b',
+        signFg: '#ffffff',
+        signBorder: '#facc15',
+        awn1: 14427686,
+        awn2: 16436245,
+        items: [16347926, 3900150, 16436245, 9741240],
+      },
+      {
+        name: 'FRESH\nMARKET',
+        mat: sharedStdMat('shopWall:14482663', { color: 14482663, roughness: 0.88 }, ctx.sharedMats),
+        signBg: '#166534',
+        signFg: '#fef08a',
+        signBorder: '#4ade80',
+        awn1: 1483594,
+        awn2: 16777215,
+        items: [15680580, 16347926, 2278750, 16436245],
+      },
+      {
+        name: 'CHAPTER\nBOOKS',
+        mat: matBrickRed,
+        signBg: '#1e3a8a',
+        signFg: '#fef3c7',
+        signBorder: '#60a5fa',
+        awn1: 1920728,
+        awn2: 16708551,
+        items: [3900150, 15680580, 16096779, 1096065],
+      },
+      {
+        name: 'CLASSIC\nBARBER',
+        mat: matStone,
+        signBg: '#0f172a',
+        signFg: '#f8fafc',
+        signBorder: '#ef4444',
+        awn1: 14427686,
+        awn2: 2450411,
+        items: [15680580, 16777215, 3900150, 16436245],
+      },
+      {
+        name: 'VINYL &\nMUSIC',
+        mat: matBrickBrown,
+        signBg: '#581c87',
+        signFg: '#fde047',
+        signBorder: '#e879f9',
+        awn1: 9647082,
+        awn2: 16436245,
+        items: [11032055, 440020, 16007006, 16436245],
+      },
+    ];
+    const pickPlazaShops = (salt: number): (PlazaShopDef & ShopSpec)[] => {
+      const order = PLAZA_SHOP_POOL.map((_, i) => i);
+      // Seeded shuffle (Lehmer generator fed by the block hash) so a block always looks the same
+      let st = Math.floor(blockHash(gx, gz, salt) * 0x7fffffff) || 1;
+      const rnd = () => {
+        st = (st * 48271) % 0x7fffffff;
+        return st / 0x7fffffff;
+      };
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      const slots: Pick<ShopSpec, 'x' | 'z' | 'w' | 'd' | 'h' | 'facingSouth'>[] = [
+        { x: -13, z: -12, w: 16, d: 13, h: 8.5 + h1 * 4, facingSouth: true },
+        { x: 12, z: -12, w: 16, d: 13, h: 9.5 + h2 * 5, facingSouth: true },
+        { x: -13, z: 11, w: 16, d: 12, h: 8 + h2 * 4, facingSouth: false },
+        { x: 12, z: 11, w: 16, d: 12, h: 9 + h1 * 4, facingSouth: false },
+      ];
+      return slots.map((slot, i) => ({ ...slot, ...PLAZA_SHOP_POOL[order[i]] }));
+    };
+
     if (archetype === 0) {
       const parkGrass = new THREE.Mesh(boxGeo, matGrass);
       parkGrass.scale.set(LOT_HALF * 1.9, 0.22, LOT_HALF * 1.9);
@@ -5414,72 +5528,7 @@ export function createChunk(
         { minX: cx + doorHalfW, maxX: cx + 19.8, minZ: cz - 6.15, maxZ: cz - 5.45 }, // Front-right wall
       );
     } else if (archetype === 4) {
-      const shops = [
-        {
-          name: 'SUNRISE\nBAKERY',
-          x: -13,
-          z: -12,
-          w: 16,
-          d: 13,
-          h: 8.5 + h1 * 4,
-          mat: sharedStdMat('shopWall:16708551', { color: 16708551, roughness: 0.88 }, ctx.sharedMats),
-          signBg: '#b45309',
-          signFg: '#fef9c3',
-          signBorder: '#f59e0b',
-          awn1: 16096779,
-          awn2: 16708551,
-          items: [14251782, 16498468, 16007006, 16639626],
-          facingSouth: true,
-        },
-        {
-          name: 'BEAN &\nBREW CAFE',
-          x: 12,
-          z: -12,
-          w: 16,
-          d: 13,
-          h: 9.5 + h2 * 5,
-          mat: matBrickBrown,
-          signBg: '#14532d',
-          signFg: '#dcfce7',
-          signBorder: '#4ade80',
-          awn1: 1409085,
-          awn2: 16317180,
-          items: [7877903, 2278750, 16436245, 16347926],
-          facingSouth: true,
-        },
-        {
-          name: 'PIXEL\nARCADE',
-          x: -13,
-          z: 11,
-          w: 16,
-          d: 12,
-          h: 8 + h2 * 4,
-          mat: sharedStdMat('shopWall:3223169', { color: 3223169, roughness: 0.85 }, ctx.sharedMats),
-          signBg: '#701a75',
-          signFg: '#38bdf8',
-          signBorder: '#f43f5e',
-          awn1: 15485081,
-          awn2: 440020,
-          items: [3718648, 16007006, 11032055, 16436245],
-          facingSouth: false,
-        },
-        {
-          name: 'ACE\nHARDWARE',
-          x: 12,
-          z: 11,
-          w: 16,
-          d: 12,
-          h: 9 + h1 * 4,
-          mat: matBrickRed,
-          signBg: '#991b1b',
-          signFg: '#ffffff',
-          signBorder: '#facc15',
-          awn1: 14427686,
-          awn2: 16436245,
-          items: [16347926, 3900150, 16436245, 9741240],
-          facingSouth: false,
-        },
-      ];
+      const shops = pickPlazaShops(881);
       shops.forEach((s, si) => {
         const extraFloors = Math.min(
           4,
@@ -5681,72 +5730,7 @@ export function createChunk(
       addStreetFurniture(parent, -23.4, 15.6, 0, false);
       addStreetFurniture(parent, 23.4, 15.6, 0, false);
     } else if (archetype === 5) {
-      const shops = [
-        {
-          name: 'FRESH\nMARKET',
-          x: -13,
-          z: -12,
-          w: 16,
-          d: 13,
-          h: 8.5 + h1 * 4,
-          mat: sharedStdMat('shopWall:14482663', { color: 14482663, roughness: 0.88 }, ctx.sharedMats),
-          signBg: '#166534',
-          signFg: '#fef08a',
-          signBorder: '#4ade80',
-          awn1: 1483594,
-          awn2: 16777215,
-          items: [15680580, 16347926, 2278750, 16436245],
-          facingSouth: true,
-        },
-        {
-          name: 'CHAPTER\nBOOKS',
-          x: 12,
-          z: -12,
-          w: 16,
-          d: 13,
-          h: 10.5 + h2 * 5,
-          mat: matBrickRed,
-          signBg: '#1e3a8a',
-          signFg: '#fef3c7',
-          signBorder: '#60a5fa',
-          awn1: 1920728,
-          awn2: 16708551,
-          items: [3900150, 15680580, 16096779, 1096065],
-          facingSouth: true,
-        },
-        {
-          name: 'CLASSIC\nBARBER',
-          x: -13,
-          z: 11,
-          w: 16,
-          d: 12,
-          h: 8 + h2 * 3,
-          mat: matStone,
-          signBg: '#0f172a',
-          signFg: '#f8fafc',
-          signBorder: '#ef4444',
-          awn1: 14427686,
-          awn2: 2450411,
-          items: [15680580, 16777215, 3900150, 16436245],
-          facingSouth: false,
-        },
-        {
-          name: 'VINYL &\nMUSIC',
-          x: 12,
-          z: 11,
-          w: 16,
-          d: 12,
-          h: 9 + h1 * 4,
-          mat: matBrickBrown,
-          signBg: '#581c87',
-          signFg: '#fde047',
-          signBorder: '#e879f9',
-          awn1: 9647082,
-          awn2: 16436245,
-          items: [11032055, 440020, 16007006, 16436245],
-          facingSouth: false,
-        },
-      ];
+      const shops = pickPlazaShops(883);
       shops.forEach((s, si) => {
         const extraFloors = Math.min(
           4,
