@@ -3104,18 +3104,19 @@ export function createChunk(
     ) => {
       const frontZ = facingSouth ? bz + bd / 2 : bz - bd / 2;
       const outDir = facingSouth ? 1 : -1;
+      // Glass and door frame sit right on the wall face (no gap behind them)
       const dispGlass = new THREE.Mesh(boxGeo, matShopWindowGlow);
       dispGlass.scale.set(bw * 0.68, 2.1, 0.16);
-      dispGlass.position.set(bx, 1.55, frontZ + outDir * 0.12);
+      dispGlass.position.set(bx, 1.55, frontZ + outDir * 0.08);
       parent.add(dispGlass);
       const doorFrame = new THREE.Mesh(boxGeo, matWood);
       doorFrame.scale.set(1.25, 2.3, 0.2);
-      doorFrame.position.set(bx + bw * 0.28, 1.35, frontZ + outDir * 0.14);
+      doorFrame.position.set(bx + bw * 0.28, 1.35, frontZ + outDir * 0.1);
       parent.add(doorFrame);
-      // Welcome mat in front of the shop door
+      // Welcome mat in front of the shop door rests on the lot surface
       const doorMat = new THREE.Mesh(boxGeo, matBrickBrown);
-      doorMat.scale.set(1.5, 0.05, 0.9);
-      doorMat.position.set(bx + bw * 0.28, 0.23, frontZ + outDir * 0.75);
+      doorMat.scale.set(1.5, 0.04, 0.9);
+      doorMat.position.set(bx + bw * 0.28, 0.195, frontZ + outDir * 0.75);
       parent.add(doorMat);
       windowItemColors.forEach((col, idx) => {
         const itemMat = sharedStdMat(
@@ -3579,10 +3580,16 @@ export function createChunk(
         }
         if (cursor < spanEnd) flush(cursor, spanEnd);
       };
-      addSplitRun('S', lotZ + lotD / 2 - curbT / 2, lotX - lotW / 2, lotX + lotW / 2);
-      addSplitRun('N', lotZ - lotD / 2 + curbT / 2, lotX - lotW / 2, lotX + lotW / 2);
-      addSplitRun('E', lotX + lotW / 2 - curbT / 2, lotZ - lotD / 2, lotZ + lotD / 2);
-      addSplitRun('W', lotX - lotW / 2 + curbT / 2, lotZ - lotD / 2, lotZ + lotD / 2);
+      // Inset curbs 5 cm from the asphalt edges and stop them at the corners so no faces are flush
+      const inset = 0.05;
+      const x0 = lotX - lotW / 2 + inset;
+      const x1 = lotX + lotW / 2 - inset;
+      const z0 = lotZ - lotD / 2 + inset;
+      const z1 = lotZ + lotD / 2 - inset;
+      addSplitRun('S', z1 - curbT / 2, x0 + curbT, x1 - curbT);
+      addSplitRun('N', z0 + curbT / 2, x0 + curbT, x1 - curbT);
+      addSplitRun('E', x1 - curbT / 2, z0 + curbT, z1 - curbT);
+      addSplitRun('W', x0 + curbT / 2, z0 + curbT, z1 - curbT);
     };
 
     // Road- and driveway-aware sidewalk streetscape on ALL active straight road edges
@@ -4493,10 +4500,10 @@ export function createChunk(
       addWall(0, floorY + 0.55, martZ0 + 0.3, martW - 0.8, 1.1, 0.14, matMartSlate);
       // West side wall
       addWall(martX0, floorY + martH / 2, martZMid, 0.55, martH, martD, matWallWhite);
-      addWall(martX0 - 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD, matMartSlate);
+      addWall(martX0 - 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD - 0.16, matMartSlate);
       // East side wall
       addWall(martX1, floorY + martH / 2, martZMid, 0.55, martH, martD, matWallWhite);
-      addWall(martX1 + 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD, matMartSlate);
+      addWall(martX1 + 0.05, floorY + 0.65, martZMid, 0.5, 1.3, martD - 0.16, matMartSlate);
 
       // Front South storefront wall: left & right sections with low brick wainscot + panoramic glass windows
       const frontWingW = martW / 2 - doorHalfW; // 16.6m each side
@@ -5551,7 +5558,7 @@ export function createChunk(
         cornice.scale.set(s.w + 0.5, 0.5, s.d + 0.5);
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
-        const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.25 : s.z - s.d / 2 - 0.25;
+        const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.13 : s.z - s.d / 2 - 0.13;
         addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
         if (hollowInfo && hollowKind) {
           addHollowAwning(shopWorld, s as ShopSpec);
@@ -5626,7 +5633,7 @@ export function createChunk(
             '#8a6a4f',
             4.6,
             2.3,
-            s.x + sideDir * (s.w / 2 + 0.18),
+            s.x + sideDir * (s.w / 2 + 0.13),
             6.6 + heightBonus * 1.4,
             s.z,
             sideDir > 0 ? Math.PI / 2 : -Math.PI / 2,
@@ -5670,8 +5677,8 @@ export function createChunk(
       parent.add(toolRack);
       // Paved courtyard promenade between north and south shop rows
       const shopPromenade = new THREE.Mesh(boxGeo, matSidewalk);
-      shopPromenade.scale.set(41, 0.04, 8.2);
-      shopPromenade.position.set(-0.5, 0.2, -0.3);
+      shopPromenade.scale.set(41.12, 0.04, 10.7);
+      shopPromenade.position.set(-0.5, 0.2, -0.25);
       parent.add(shopPromenade);
       addCityPlanter(-4.5, -0.4, 3.2, 2.0, h1, true, 0.85, 2, 0.18);
       addCityPlanter(4.5, -0.4, 3.2, 2.0, h2, false, 0.8, 0, 0.18);
@@ -5813,7 +5820,7 @@ export function createChunk(
         cornice.scale.set(s.w + 0.5, 0.5, s.d + 0.5);
         cornice.position.set(s.x, bH + 0.15, s.z);
         parent.add(cornice);
-        const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.25 : s.z - s.d / 2 - 0.25;
+        const frontZ = s.facingSouth ? s.z + s.d / 2 + 0.13 : s.z - s.d / 2 - 0.13;
         addShopSignBoard(s.name, s.signBg, s.signFg, s.signBorder, s.w * 0.62, 1.85, s.x, 4.75, frontZ);
         if (hollowInfo && hollowKind) {
           addHollowAwning(shopWorld, s as ShopSpec);
@@ -5888,7 +5895,7 @@ export function createChunk(
             '#8a6a4f',
             4.6,
             2.3,
-            s.x + sideDir * (s.w / 2 + 0.18),
+            s.x + sideDir * (s.w / 2 + 0.13),
             6.6 + heightBonus * 1.4,
             s.z,
             sideDir > 0 ? Math.PI / 2 : -Math.PI / 2,
@@ -5939,8 +5946,8 @@ export function createChunk(
       addPatioTableUmbrella(11.5, 2.2, 8141549);
       // Paved courtyard promenade between north and south shop rows
       const shopPromenade2 = new THREE.Mesh(boxGeo, matSidewalk);
-      shopPromenade2.scale.set(41, 0.04, 8.2);
-      shopPromenade2.position.set(-0.5, 0.2, -0.3);
+      shopPromenade2.scale.set(41.12, 0.04, 10.7);
+      shopPromenade2.position.set(-0.5, 0.2, -0.25);
       parent.add(shopPromenade2);
       addCityPlanter(-4.5, -0.4, 3.2, 2.0, h2, true, 0.85, 4, 0.18);
       addCityPlanter(4.5, -0.4, 3.2, 2.0, h0, false, 0.8, 0, 0.18);
@@ -6143,8 +6150,8 @@ export function createChunk(
         const midR = (padEdge + signedLotEdge) / 2;
         const approach = new THREE.Mesh(boxGeo, matAsphalt);
         const isZ = dir === 'N' || dir === 'S';
-        approach.scale.set(isZ ? width : flatLen, 0.11, isZ ? flatLen : width);
-        approach.position.set(isZ ? cross : midR, padTop - 0.055, isZ ? midR : cross);
+        approach.scale.set(isZ ? width : flatLen, 0.07, isZ ? flatLen : width);
+        approach.position.set(isZ ? cross : midR, padTop - 0.035, isZ ? midR : cross);
         parent.add(approach);
       }
 

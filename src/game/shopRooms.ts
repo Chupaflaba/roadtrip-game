@@ -67,16 +67,19 @@ function startRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo, kind: string): { g:
   const g = new THREE.Group();
   const P: PF = (geo, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0, solid) =>
     addPart(w, g, geo, mat, sx, sy, sz, x, y, z, rx, ry, rz, solid);
-  // Checker tiles
-  const tile = 2.1;
-  const cols = Math.floor((s.w - 2 * h.t - 0.2) / tile);
-  const rows = Math.floor((s.d - 2 * h.t - 0.2) / tile);
+  // Checker tiles cover the whole inner floor, flush to the walls (no bare slab border)
+  const innerW = s.w - 2 * h.t;
+  const innerD = s.d - 2 * h.t;
+  const cols = Math.max(1, Math.round(innerW / 2.1));
+  const rows = Math.max(1, Math.round(innerD / 2.1));
+  const tw = innerW / cols;
+  const td = innerD / rows;
   const [colA, colB] = FLOORS[kind] ?? [0xeee5d3, 0x9a7a55];
   const tA = m(w, `roomFloorA:${kind}:${colA}`, colA, { roughness: 0.58 });
   const tB = m(w, `roomFloorB:${kind}:${colB}`, colB, { roughness: 0.55 });
   for (let ix = 0; ix < cols; ix++) {
     for (let iz = 0; iz < rows; iz++) {
-      P(w.boxGeo, (ix + iz) % 2 === 0 ? tA : tB, tile, 0.014, tile, s.x + (ix - (cols - 1) / 2) * tile, F, h.zMid + (iz - (rows - 1) / 2) * tile);
+      P(w.boxGeo, (ix + iz) % 2 === 0 ? tA : tB, tw, 0.014, td, h.xL + h.t + (ix + 0.5) * tw, F, h.zFront + h.inward * (h.t + (iz + 0.5) * td));
     }
   }
   // Ceiling LED strips
@@ -108,94 +111,286 @@ export function buildArcadeRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE
   const bz = s.z;
   const zin = (off: number) => bz + h.inward * off;
   const faceZ = -h.inward;
-  const backZ = h.zBack - h.inward * (h.t + 0.52);
-  const wallZ = h.zBack - h.inward * (h.t + 0.035);
+  const backWallZ = h.zBack - h.inward * (h.t + 0.035);
+  const sideLZ = h.xL + h.t + 0.03;
+  const sideRZ = h.xR - h.t - 0.03;
+  const backPanelZ = backWallZ - h.inward * 0.025;
+  const leftPanelX = sideLZ + 0.025;
+  const rightPanelX = sideRZ - 0.025;
   const dark = m(w, 'arcadeDark', 0x15131f, { roughness: 0.6 });
   const body = m(w, 'arcadeBody', 0x2a2438, { roughness: 0.6 });
   const panel = m(w, 'arcadePanel', 0x241a3a, { roughness: 0.8 });
+  const purple = m(w, 'arcadePurple', 0x7c3aed, { roughness: 0.5 });
+  const screenGlass = m(w, 'arcadeScreen', 0x0b1026, { roughness: 0.35 });
   const cyan = glow(w, 0x22d3ee, 0.9);
   const pink = glow(w, 0xf472b6, 0.9);
   const yellow = glow(w, 0xfde047, 0.85);
+  const green = glow(w, 0x4ade80, 0.8);
   const red = m(w, 'arcadeRed', 0xef4444, { roughness: 0.5 });
   const blue = m(w, 'arcadeBlue', 0x3b82f6, { roughness: 0.5 });
   const metal = m(w, 'roomMetal', 0xc0c8d0, { roughness: 0.32, metalness: 0.6 });
-  // Dark wall panels + neon tubes so the arcade feels like its own room
-  P(boxGeo, panel, s.w - 2 * h.t - 0.1, 3.3, 0.05, bx, F + 1.65, wallZ);
-  P(boxGeo, cyan, s.w * 0.5, 0.08, 0.06, bx - s.w * 0.14, 3.55, wallZ - h.inward * 0.04);
-  P(boxGeo, pink, s.w * 0.3, 0.08, 0.06, bx + s.w * 0.26, 3.55, wallZ - h.inward * 0.04);
-  for (const side of [h.xL + h.t + 0.03, h.xR - h.t - 0.03]) {
-    P(boxGeo, panel, 0.05, 3.3, s.d - 2 * h.t - 0.1, side, F + 1.65, bz);
-    P(boxGeo, side < bx ? pink : cyan, 0.06, 0.08, s.d * 0.5, side + (side < bx ? 0.04 : -0.04), 3.55, bz);
-  }
+  const cream = creamMat(w);
+  const counterMat = m(w, 'arcadeCounter', 0x3b2a5a, { roughness: 0.7 });
+  const glassPane = glass(w);
 
-  const addCabinet = (cx: number, cz: number, faceX: number, faceZ: number, col: THREE.Material, neon: THREE.Material, scr: THREE.Material, idx: number) => {
-    const alongX = faceX !== 0;
-    const dW = alongX ? 0.86 : 1.0;
-    const dD = alongX ? 1.0 : 0.86;
-    P(boxGeo, body, dW, 1.72, dD, cx, F + 0.86, cz, 0, 0, 0, { halfW: 0.55, halfD: 0.55, top: 3 });
-    P(boxGeo, col, dW + 0.04, 0.36, dD + 0.04, cx, F + 1.58, cz);
-    P(boxGeo, neon, alongX ? 0.04 : dW * 0.94, 0.32, alongX ? dD * 0.94 : 0.04, cx + faceX * (dW / 2 + 0.03), F + 1.96, cz + faceZ * (dD / 2 + 0.03));
-    const sOff = 0.45;
-    if (alongX) {
-      P(boxGeo, dark, 0.05, 0.62, 0.76, cx + faceX * sOff, F + 1.3, cz);
-      P(boxGeo, scr, 0.03, 0.52, 0.64, cx + faceX * (sOff + 0.03), F + 1.32, cz);
-      for (let p = 0; p < 4; p++) {
-        P(boxGeo, p % 2 === 0 ? yellow : neon, 0.02, 0.12, 0.12, cx + faceX * (sOff + 0.05), F + 1.2 + hash01(idx * 7 + p) * 0.26, cz - 0.24 + p * 0.15);
+  // Dark wall panels + neon tubes so the arcade feels like its own room
+  P(boxGeo, panel, s.w - 2 * h.t - 0.26, 3.38, 0.05, bx, F + 1.69, backWallZ);
+  P(boxGeo, cyan, s.w * 0.48, 0.08, 0.06, bx - s.w * 0.16, 3.55, backPanelZ - h.inward * 0.015);
+  P(boxGeo, pink, s.w * 0.28, 0.08, 0.06, bx + s.w * 0.24, 3.55, backPanelZ - h.inward * 0.015);
+  P(boxGeo, panel, 0.05, 3.38, s.d - 2 * h.t - 0.1, sideLZ, F + 1.69, bz);
+  P(boxGeo, pink, 0.06, 0.08, s.d * 0.5, sideLZ + 0.04, 3.55, bz);
+  P(boxGeo, panel, 0.05, 3.38, s.d - 2 * h.t - 0.1, sideRZ, F + 1.69, bz);
+  P(boxGeo, cyan, 0.06, 0.08, s.d * 0.5, sideRZ - 0.04, 3.55, bz);
+
+  // Detailed upright cabinet mounted on a wall; local z=0 is the wall face, +z goes into the room
+  const mountOnWall = (
+    wallX: number,
+    wallZ: number,
+    faceX: number,
+    faceZDir: number,
+    col: THREE.Material,
+    neon: THREE.Material,
+    scr: THREE.Material,
+    idx: number,
+    halfD: number,
+  ) => {
+    const root = new THREE.Group();
+    root.position.set(wallX + faceX * (0.36 - 0.006), F, wallZ + faceZDir * (0.36 - 0.006));
+    root.rotation.y = Math.atan2(faceX, faceZDir);
+    root.userData.solid = { halfW: 0.4, halfD, top: 2.2 };
+    const cg = new THREE.Group();
+    cg.position.z = -0.36;
+    root.add(cg);
+    g.add(root);
+    const C = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      sx: number,
+      sy: number,
+      sz: number,
+      x: number,
+      y: number,
+      z: number,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ) => addPart(w, cg, geo, mat, sx, sy, sz, x, y, z, rx, ry, rz);
+    // main body, kick plate, side art panels with lit emblems
+    C(boxGeo, body, 0.74, 0.94, 0.72, 0, 0.47, 0.36);
+    C(boxGeo, dark, 0.78, 0.08, 0.76, 0, 0.04, 0.365);
+    for (const sd of [-1, 1]) {
+      C(boxGeo, col, 0.024, 0.7, 0.56, sd * 0.372, 0.52, 0.36);
+      C(cylGeo, neon, 0.03, 0.15, 0.15, sd * 0.394, 0.63, 0.42, 0, 0, Math.PI / 2);
+    }
+    // rear riser + sloping screen housing
+    C(boxGeo, body, 0.74, 0.72, 0.26, 0, 1.28, 0.13);
+    C(boxGeo, body, 0.74, 0.7, 0.26, 0, 1.286, 0.478, -0.349);
+    // coin door with two lit slots
+    C(boxGeo, dark, 0.22, 0.24, 0.04, 0.14, 0.36, 0.718);
+    C(boxGeo, yellow, 0.025, 0.06, 0.012, 0.1, 0.4, 0.741);
+    C(boxGeo, yellow, 0.025, 0.06, 0.012, 0.18, 0.4, 0.741);
+    // marquee box with a lit title strip
+    C(boxGeo, col, 0.76, 0.28, 0.18, 0, 1.7, 0.49);
+    C(boxGeo, neon, 0.6, 0.16, 0.02, 0, 1.7, 0.588);
+    // screen assembly: bezel, glass and a small pixel sprite resting on it
+    const sg = new THREE.Group();
+    sg.position.set(0, 1.33, 0.6);
+    sg.rotation.x = -0.349;
+    cg.add(sg);
+    addPart(w, sg, boxGeo, dark, 0.66, 0.5, 0.03, 0, 0, -0.01);
+    addPart(w, sg, boxGeo, screenGlass, 0.58, 0.42, 0.02, 0, 0, 0.008);
+    const sprite = ['..#..', '.###.', '#####', '#.#.#'];
+    const cell = 0.07;
+    for (let r = 0; r < sprite.length; r++) {
+      for (let c = 0; c < 5; c++) {
+        if (sprite[r][c] !== '#') continue;
+        addPart(w, sg, boxGeo, idx % 2 === 0 ? scr : yellow, 0.055, 0.055, 0.012, (c - 2) * cell, 0.03 + (1.5 - r) * cell, 0.025);
       }
-      P(boxGeo, dark, 0.36, 0.1, 0.92, cx + faceX * 0.34, F + 0.98, cz);
-      P(cylGeo, metal, 0.035, 0.2, 0.035, cx + faceX * 0.42, F + 1.1, cz - 0.2);
-      P(sphereGeo, red, 0.09, 0.09, 0.09, cx + faceX * 0.42, F + 1.23, cz - 0.2);
-      P(cylGeo, yellow, 0.07, 0.04, 0.07, cx + faceX * 0.42, F + 1.06, cz + 0.1);
-      P(cylGeo, cyan, 0.07, 0.04, 0.07, cx + faceX * 0.42, F + 1.06, cz + 0.26);
-    } else {
-      P(boxGeo, dark, 0.76, 0.62, 0.05, cx, F + 1.3, cz + faceZ * sOff);
-      P(boxGeo, scr, 0.64, 0.52, 0.03, cx, F + 1.32, cz + faceZ * (sOff + 0.03));
-      for (let p = 0; p < 4; p++) {
-        P(boxGeo, p % 2 === 0 ? yellow : neon, 0.12, 0.12, 0.02, cx - 0.24 + p * 0.15, F + 1.2 + hash01(idx * 7 + p) * 0.26, cz + faceZ * (sOff + 0.05));
-      }
-      P(boxGeo, dark, 0.92, 0.1, 0.36, cx, F + 0.98, cz + faceZ * 0.34);
-      P(cylGeo, metal, 0.035, 0.2, 0.035, cx - 0.2, F + 1.1, cz + faceZ * 0.42);
-      P(sphereGeo, red, 0.09, 0.09, 0.09, cx - 0.2, F + 1.23, cz + faceZ * 0.42);
-      P(cylGeo, yellow, 0.07, 0.04, 0.07, cx + 0.1, F + 1.06, cz + faceZ * 0.42);
+    }
+    addPart(w, sg, boxGeo, neon, 0.44, 0.022, 0.01, 0, -0.16, 0.024);
+    // sloped control deck with resting joystick and buttons
+    const dg = new THREE.Group();
+    dg.position.set(0, 0.94, 0.8);
+    dg.rotation.x = 0.22;
+    cg.add(dg);
+    addPart(w, dg, boxGeo, dark, 0.76, 0.09, 0.46, 0, 0, 0);
+    addPart(w, dg, cylGeo, metal, 0.13, 0.03, 0.13, -0.2, 0.06, 0.02);
+    addPart(w, dg, cylGeo, metal, 0.028, 0.15, 0.028, -0.2, 0.14, 0.02);
+    addPart(w, dg, sphereGeo, red, 0.1, 0.1, 0.1, -0.2, 0.245, 0.02);
+    const btnCols = [yellow, cyan, pink];
+    for (let b = 0; b < 3; b++) {
+      addPart(w, dg, cylGeo, btnCols[(b + idx) % 3], 0.078, 0.034, 0.078, 0.02 + b * 0.13, 0.062, 0.02);
     }
   };
+
   const cols: [THREE.Material, THREE.Material, THREE.Material][] = [
     [red, pink, cyan],
     [blue, cyan, yellow],
-    [yellow, pink, glow(w, 0x4ade80, 0.8)],
-    [m(w, 'arcadePurple', 0x7c3aed, { roughness: 0.5 }), cyan, pink],
+    [yellow, pink, green],
+    [purple, cyan, pink],
   ];
-  for (let i = 0; i < 3; i++) {
+  // Row of four cabinets on the back wall
+  for (let i = 0; i < 4; i++) {
     const c = cols[i];
-    addCabinet(bx - 5.0 + i * 1.35, backZ, 0, faceZ, c[0], c[1], c[2], i);
+    mountOnWall(bx - 5.1 + i * 1.12, backPanelZ, 0, faceZ, c[0], c[1], c[2], i, 0.68);
   }
-  addCabinet(h.xL + h.t + 0.52, zin(-2.0), 1, 0, cols[3][0], cols[3][1], cols[3][2], 3);
-  addCabinet(h.xL + h.t + 0.52, zin(-0.3), 1, 0, cols[1][0], cols[1][1], cols[1][2], 4);
-  // Prize counter on the right back
+  // Three cabinets along the left wall
+  for (let i = 0; i < 3; i++) {
+    const c = cols[(i + 1) % 4];
+    mountOnWall(leftPanelX, zin(-2.0 + i * 1.6), 1, 0, c[0], c[1], c[2], i + 4, 0.68);
+  }
+
+  // Pinball machine against the right wall (backbox on the wall, playfield toward the room)
+  {
+    const pinZ = zin(-2.6);
+    const root = new THREE.Group();
+    root.position.set(rightPanelX - 0.006 - 0.76, F, pinZ);
+    root.rotation.y = -Math.PI / 2;
+    root.userData.solid = { halfW: 0.42, halfD: 0.8, top: 2.2 };
+    const pg = new THREE.Group();
+    pg.position.z = -0.76;
+    root.add(pg);
+    g.add(root);
+    const Q = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      sx: number,
+      sy: number,
+      sz: number,
+      x: number,
+      y: number,
+      z: number,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ) => addPart(w, pg, geo, mat, sx, sy, sz, x, y, z, rx, ry, rz);
+    for (const lx of [-0.31, 0.31]) for (const lz of [0.36, 1.36]) Q(boxGeo, metal, 0.06, 0.62, 0.06, lx, 0.31, lz);
+    Q(boxGeo, purple, 0.7, 0.26, 1.3, 0, 0.64, 0.84, 0.1);
+    Q(boxGeo, glassPane, 0.62, 0.02, 1.24, 0, 0.779, 0.826, 0.1);
+    const inserts: [number, number, THREE.Material][] = [
+      [-0.13, 0.56, yellow],
+      [0.14, 0.72, cyan],
+      [-0.06, 0.98, pink],
+    ];
+    for (const [ix, iz, im] of inserts) {
+      Q(boxGeo, im, 0.11, 0.008, 0.11, ix, 0.789 - 0.1003 * (iz - 0.825) + 0.004, iz, 0.1);
+    }
+    Q(boxGeo, dark, 0.72, 0.72, 0.26, 0, 1.16, 0.13);
+    Q(boxGeo, cyan, 0.6, 0.5, 0.02, 0, 1.16, 0.267);
+    Q(sphereGeo, pink, 0.3, 0.3, 0.03, 0, 1.12, 0.281);
+    Q(boxGeo, yellow, 0.5, 0.06, 0.02, 0, 1.45, 0.268);
+    for (const sd of [-1, 1]) Q(cylGeo, red, 0.03, 0.075, 0.075, sd * 0.36, 0.6, 1.16, 0, 0, Math.PI / 2);
+    const cd = new THREE.Group();
+    cd.position.set(0, 0.575, 1.487);
+    cd.rotation.x = 0.1;
+    pg.add(cd);
+    addPart(w, cd, boxGeo, dark, 0.26, 0.16, 0.04, 0, 0, 0.005);
+    addPart(w, cd, boxGeo, yellow, 0.025, 0.05, 0.012, -0.05, 0.005, 0.028);
+    addPart(w, cd, boxGeo, yellow, 0.025, 0.05, 0.012, 0.05, 0.005, 0.028);
+  }
+
+  // Prize counter on the right wall with shelves of plush prizes above it
   const pcz = zin(2.3);
-  P(boxGeo, m(w, 'arcadeCounter', 0x3b2a5a, { roughness: 0.7 }), 1.35, 0.98, 2.6, h.xR - h.t - 0.72, F + 0.49, pcz, 0, 0, 0, { halfW: 0.78, halfD: 1.38 });
-  P(boxGeo, creamMat(w), 1.45, 0.08, 2.7, h.xR - h.t - 0.72, F + 0.99, pcz);
-  register(w, P, h.xR - h.t - 0.72, F + 1.03, pcz - 0.85, dark, cyan);
-  const toys = [red, yellow, cyan, pink, glow(w, 0x4ade80, 0.7)];
+  P(boxGeo, counterMat, 1.15, 0.98, 2.6, rightPanelX - 0.545, F + 0.49, pcz, 0, 0, 0, { halfW: 0.64, halfD: 1.38, top: 3 });
+  P(boxGeo, cream, 1.2, 0.08, 2.72, rightPanelX - 0.565, F + 1.02, pcz);
+  register(w, P, rightPanelX - 0.575, F + 1.06, pcz - 0.85, dark, cyan);
+  const toys = [red, yellow, cyan, pink, green];
   for (let i = 0; i < 5; i++) {
-    P(sphereGeo, toys[i], 0.3, 0.28, 0.3, h.xR - h.t - 0.72, F + 1.18, pcz - 0.25 + i * 0.33);
+    P(sphereGeo, toys[i], 0.3, 0.28, 0.3, rightPanelX - 0.575, F + 1.2, pcz + 0.02 + i * 0.28);
   }
-  // Claw machine near the front window
+  for (const shy of [F + 1.74, F + 2.24]) {
+    P(boxGeo, body, 0.3, 0.05, 2.2, rightPanelX - 0.14, shy, pcz);
+    for (let i = 0; i < 5; i++) {
+      const zz = pcz - 0.84 + i * 0.42;
+      if (i % 2 === 0) {
+        P(sphereGeo, toys[(i + 2) % 5], 0.22, 0.22, 0.22, rightPanelX - 0.155, shy + 0.135, zz);
+      } else {
+        P(boxGeo, i === 1 ? purple : blue, 0.18, 0.2, 0.2, rightPanelX - 0.155, shy + 0.125, zz);
+      }
+    }
+  }
+
+  // Pixel invader neon on the back wall above the cabinet row
+  const invader = ['..#..', '.###.', '#####', '#.#.#'];
+  const invCell = 0.14;
+  const invX = bx + 2.7;
+  for (let r = 0; r < invader.length; r++) {
+    for (let c = 0; c < 5; c++) {
+      if (invader[r][c] !== '#') continue;
+      P(boxGeo, r % 2 === 0 ? cyan : pink, 0.125, 0.125, 0.028, invX + (c - 2) * invCell, F + 2.6 + (1.5 - r) * invCell, backPanelZ - h.inward * 0.008);
+    }
+  }
+
+  // Claw machine near the front window: base, tray liner, stacked balls, glass case and lit canopy
   const clawX = bx - 0.2;
   const clawZ = zin(-s.d / 2 + 1.35);
-  P(boxGeo, pink, 1.25, 0.75, 1.05, clawX, F + 0.38, clawZ, 0, 0, 0, { halfW: 0.68, halfD: 0.58, top: 3 });
-  P(boxGeo, glass(w), 1.15, 1.15, 0.95, clawX, F + 1.33, clawZ);
-  P(boxGeo, cyan, 1.25, 0.34, 1.05, clawX, F + 2.0, clawZ);
-  P(boxGeo, yellow, 0.9, 0.1, 0.75, clawX, F + 0.83, clawZ);
-  for (let i = 0; i < 5; i++) {
-    P(sphereGeo, toys[i], 0.22, 0.2, 0.22, clawX - 0.35 + (i % 3) * 0.34, F + 0.95 + Math.floor(i / 3) * 0.18, clawZ - 0.2 + (i % 2) * 0.35);
+  const cW = 1.16;
+  const cD = 0.92;
+  const baseTop = F + 0.86;
+  const linerTop = baseTop + 0.05;
+  P(boxGeo, pink, cW, 0.86, cD, clawX, F + 0.43, clawZ, 0, 0, 0, { halfW: 0.66, halfD: 0.54, top: 3 });
+  P(boxGeo, dark, cW + 0.04, 0.1, cD + 0.04, clawX, F + 0.05, clawZ);
+  P(boxGeo, cream, cW + 0.06, 0.07, cD + 0.06, clawX, baseTop - 0.01, clawZ);
+  P(boxGeo, m(w, 'arcadeClawLiner', 0x3b2a5a, { roughness: 0.85 }), 1.02, 0.05, 0.78, clawX, baseTop + 0.025, clawZ);
+  // decals on the street-facing sides of the base
+  P(boxGeo, cyan, 0.46, 0.34, 0.02, clawX, F + 0.48, clawZ - cD / 2 - 0.006);
+  P(boxGeo, yellow, 0.02, 0.34, 0.46, clawX - cW / 2 - 0.006, F + 0.48, clawZ);
+  P(boxGeo, cyan, 0.16, 0.16, 0.02, clawX + 0.25, F + 0.42, clawZ + cD / 2 + 0.006, 0, 0, Math.PI / 4);
+  P(boxGeo, yellow, 0.11, 0.11, 0.02, clawX - 0.25, F + 0.42, clawZ + cD / 2 + 0.006, 0, 0, Math.PI / 4);
+  // glass panes, corner posts, top rails and canopy
+  const gH = 1.09;
+  const gY = baseTop + gH / 2;
+  const gTop = baseTop + gH;
+  P(boxGeo, glassPane, 0.025, gH, 0.86, clawX + 0.55, gY, clawZ);
+  P(boxGeo, glassPane, 0.025, gH, 0.86, clawX - 0.55, gY, clawZ);
+  P(boxGeo, glassPane, 1.1, gH, 0.025, clawX, gY, clawZ + 0.43);
+  P(boxGeo, glassPane, 1.1, gH, 0.025, clawX, gY, clawZ - 0.43);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(boxGeo, metal, 0.06, gH, 0.06, clawX + sx * 0.555, gY, clawZ + sz * 0.435);
+  for (const sz of [-1, 1]) P(boxGeo, metal, 1.17, 0.07, 0.07, clawX, gTop + 0.035, clawZ + sz * 0.435);
+  for (const sx of [-1, 1]) P(boxGeo, metal, 0.07, 0.07, 0.93, clawX + sx * 0.555, gTop + 0.035, clawZ);
+  P(boxGeo, cyan, 1.2, 0.34, 0.96, clawX, gTop + 0.24, clawZ);
+  // balls: three on the tray liner, two resting in the gaps between them
+  const bR = 0.11;
+  const bSize = bR * 2;
+  const bX = clawX - 0.1;
+  const bGap = 0.225;
+  const bY1 = linerTop + bR;
+  const bY2 = linerTop + bR + Math.sqrt(bSize * bSize - (bGap / 2) * (bGap / 2));
+  for (let i = 0; i < 3; i++) {
+    P(sphereGeo, toys[(i + 1) % 5], bSize, bSize, bSize, bX, bY1, clawZ + (i - 1) * bGap);
   }
-  P(cylGeo, metal, 0.035, 0.65, 0.035, clawX + 0.2, F + 1.55, clawZ);
-  P(boxGeo, metal, 0.18, 0.1, 0.18, clawX + 0.2, F + 1.22, clawZ);
-  pendant(w, P, bx - 2.8, backZ - 1.0, dark);
+  for (let i = 0; i < 2; i++) {
+    P(sphereGeo, toys[i === 0 ? 3 : 4], bSize, bSize, bSize, bX, bY2, clawZ + (i - 0.5) * bGap);
+  }
+  // claw: motor hub under the canopy, rod, hub and three open prongs
+  const hx = clawX + 0.27;
+  const hubY = gTop + 0.07 - 0.515;
+  P(cylGeo, metal, 0.16, 0.06, 0.16, hx, gTop + 0.07 - 0.03, clawZ);
+  P(cylGeo, metal, 0.035, 0.46, 0.035, hx, gTop + 0.07 - 0.285, clawZ);
+  P(boxGeo, body, 0.16, 0.08, 0.16, hx, hubY, clawZ);
+  const tilt = 0.5;
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3 + Math.PI / 6;
+    const rr = 0.045 + 0.16 * Math.sin(tilt);
+    P(boxGeo, metal, 0.04, 0.32, 0.045, hx + Math.cos(a) * rr, hubY - 0.025 - 0.16 * Math.cos(tilt), clawZ + Math.sin(a) * rr, -tilt * Math.sin(a), 0, tilt * Math.cos(a));
+  }
+  // control console on the +x face: shelf, joystick, buttons, coin plate and prize chute
+  const conX = clawX + cW / 2 + 0.11;
+  P(boxGeo, dark, 0.24, 0.06, 0.62, conX, F + 0.8, clawZ + 0.05);
+  P(cylGeo, metal, 0.13, 0.03, 0.13, conX + 0.01, F + 0.845, clawZ + 0.2);
+  P(cylGeo, metal, 0.028, 0.15, 0.028, conX + 0.01, F + 0.935, clawZ + 0.2);
+  P(sphereGeo, red, 0.1, 0.1, 0.1, conX + 0.01, F + 1.035, clawZ + 0.2);
+  P(cylGeo, yellow, 0.08, 0.035, 0.08, conX + 0.01, F + 0.8475, clawZ + 0.02);
+  P(cylGeo, cyan, 0.08, 0.035, 0.08, conX + 0.01, F + 0.8475, clawZ - 0.12);
+  P(boxGeo, metal, 0.04, 0.2, 0.24, clawX + cW / 2 + 0.008, F + 0.52, clawZ + 0.22);
+  P(boxGeo, yellow, 0.012, 0.05, 0.025, clawX + cW / 2 + 0.032, F + 0.55, clawZ + 0.17);
+  P(boxGeo, yellow, 0.012, 0.05, 0.025, clawX + cW / 2 + 0.032, F + 0.55, clawZ + 0.27);
+  P(boxGeo, dark, 0.04, 0.26, 0.34, clawX + cW / 2 + 0.008, F + 0.36, clawZ - 0.2);
+  P(boxGeo, metal, 0.02, 0.03, 0.16, clawX + cW / 2 + 0.038, F + 0.44, clawZ - 0.2);
+
+  pendant(w, P, bx - 2.8, backPanelZ - 1.0, dark);
   pendant(w, P, bx - 2.8, zin(1.0), dark);
-  pendant(w, P, clawX, clawZ, pink);
-  void m(w, 'arcadeCream', 0xf3e8d2, { roughness: 0.9 });
+  pendant(w, P, clawX + 2.0, zin(-1.4), pink);
   return g;
 }
 
@@ -264,7 +459,6 @@ export function buildHardwareRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THR
   P(boxGeo, woodDark, 0.62, 0.28, 5.4, lsX + 0.02, F + 0.14, lsZ, 0, 0, 0, { halfW: 0.38, halfD: 2.75, top: 3 });
   P(boxGeo, woodDark, 0.06, 2.2, 5.4, lsX - 0.27, F + 1.1, lsZ);
   for (const ez of [-2.65, 2.65]) P(boxGeo, woodDark, 0.6, 2.2, 0.1, lsX + 0.02, F + 1.1, lsZ + ez);
-  P(boxGeo, woodDark, 0.6, 0.08, 5.4, lsX + 0.02, F + 2.16, lsZ);
   for (let si = 0; si < 4; si++) {
     const sy = F + 0.5 + si * 0.55;
     P(boxGeo, wood, 0.56, 0.06, 5.2, lsX + 0.04, sy, lsZ);
@@ -800,7 +994,7 @@ export function buildVinylRoom(w: ShopWorld, s: ShopSpec, h: HollowInfo): THREE.
     const divider = (t: number) => {
       const px = alongX ? cx - width / 2 + t * width : cx;
       const pz = alongX ? cz : cz - width / 2 + t * width;
-      P(boxGeo, wood, alongX ? 0.07 : depth, 0.78, alongX ? depth : 0.07, px, F + 0.45, pz);
+      P(boxGeo, wood, alongX ? 0.07 : depth - 0.05, 0.78, alongX ? depth - 0.05 : 0.07, px, F + 0.45, pz);
     };
     for (let i = 0; i <= sections; i++) divider(i / sections);
     for (let sec = 0; sec < sections; sec++) {

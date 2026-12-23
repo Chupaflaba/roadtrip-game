@@ -204,10 +204,10 @@ export function buildHollowShell(world: ShopWorld, s: ShopSpec, bH: number, kind
   for (const mx of [winL - 0.02, winR + 0.02, winL + (winR - winL) / 3, winL + ((winR - winL) * 2) / 3]) {
     addW(world.matPole, 0.1, winTop - winBot + 0.12, 0.2, mx, (winBot + winTop) / 2, zFW);
   }
-  // Door frame posts and header
-  addW(world.matPole, 0.12, doorH + 0.12, 0.22, doorL - 0.06, F + doorH / 2 + 0.02, zFW);
-  addW(world.matPole, 0.12, doorH + 0.12, 0.22, doorR + 0.06, F + doorH / 2 + 0.02, zFW);
-  addW(world.matPole, doorW + 0.24, 0.12, 0.22, doorX, F + doorH + 0.06, zFW);
+  // Door frame posts and header (posts overlap the wall cut by 3 cm so no faces sit in one plane)
+  addW(world.matPole, 0.15, doorH + 0.12, 0.22, doorL - 0.045, F + doorH / 2 + 0.02, zFW);
+  addW(world.matPole, 0.15, doorH + 0.12, 0.22, doorR + 0.045, F + doorH / 2 + 0.02, zFW);
+  addW(world.matPole, doorW + 0.24, 0.12, 0.22, doorX, F + doorH + 0.02, zFW);
 
   // Stone base trim as perimeter strips (not a solid slab) so the doorway stays open
   const trimH = 0.6;
@@ -223,10 +223,10 @@ export function buildHollowShell(world: ShopWorld, s: ShopSpec, bH: number, kind
   const fr1 = xR + trimT / 2;
   addW(world.matStone, fr1 - fr0, trimH, trimT, (fr0 + fr1) / 2, trimY, zFront);
 
-  // Threshold and mats
-  addW(world.matStone, doorW, 0.06, T + 0.1, doorX, 0.205, zFront + inward * 0.05);
-  addPart(parent, boxGeo, world.matBrickBrown, 1.6, 0.05, 0.9, doorX, 0.23, zFront + out * 0.75);
-  addPart(parent, boxGeo, doorMatMat(world), doorW * 0.92, 0.02, 0.9, doorX, F + 0.018, zFront + inward * 0.75);
+  // Threshold and mats (threshold top sits 5 mm above the tiles; mats rest on the ground and tiles)
+  addW(world.matStone, doorW, 0.08, T + 0.24, doorX, 0.212, zFront + inward * 0.06);
+  addPart(parent, boxGeo, world.matBrickBrown, 1.6, 0.04, 0.9, doorX, 0.238, zFront + out * 0.75);
+  addPart(parent, boxGeo, doorMatMat(world), doorW * 0.92, 0.02, 0.9, doorX, F + 0.017, zFront + inward * 0.75);
 
   // Floor slab (checker tiles are added later in the interior group)
   addPart(parent, boxGeo, hollowFloorMat(world, kind, 'A'), s.w - 2 * T + 0.04, 0.12, s.d - 2 * T + 0.04, s.x, F - 0.066, zMid);
@@ -237,8 +237,8 @@ export function buildHollowShell(world: ShopWorld, s: ShopSpec, bH: number, kind
   const upperTop = 0.15 + bH;
   addPart(parent, boxGeo, s.mat, s.w, upperTop - upperBottom, s.d, s.x, (upperBottom + upperTop) / 2, s.z);
 
-  // Warm interior wall linings on back and sides
-  const linH = WALL_TOP - F - 0.04;
+  // Warm interior wall linings on back and sides (full height up to the ceiling)
+  const linH = WALL_TOP - F;
   const linY = F + linH / 2;
   addPart(parent, boxGeo, creamWallMat(world), s.w - 2 * T - 0.08, linH, 0.04, s.x, linY, zBack - inward * (T + 0.02));
   addPart(parent, boxGeo, creamWallMat(world), 0.04, linH, s.d - 2 * T - 0.08, xL + T + 0.02, linY, zMid);
