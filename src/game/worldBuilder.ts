@@ -5677,8 +5677,9 @@ export function createChunk(
       addParkingLotCurbs(0, 21.2, 34, 8.4, 0.25);
       addParkingRows(-10.5, 11.6, [{ z: 19.9, facing: 1 }], h2, 0.55);
       addParkingRows(10.5, 11.6, [{ z: 19.9, facing: 1 }], h1, 0.55);
-      addStreetFurniture(parent, -18.2, 15.6, 0, false);
-      addStreetFurniture(parent, 18.2, 15.6, 0, false);
+      // Side lot lamps beside the shop row (clear of the building footprints and the driveway approach)
+      addStreetFurniture(parent, -23.4, 15.6, 0, false);
+      addStreetFurniture(parent, 23.4, 15.6, 0, false);
     } else if (archetype === 5) {
       const shops = [
         {
@@ -5950,8 +5951,9 @@ export function createChunk(
       addParkingLotCurbs(0, 21.2, 34, 8.4, 0.25);
       addParkingRows(-10.5, 11.6, [{ z: 19.9, facing: 1 }], h2, 0.55);
       addParkingRows(10.5, 11.6, [{ z: 19.9, facing: 1 }], h1, 0.55);
-      addStreetFurniture(parent, -18.2, 15.6, 0, false);
-      addStreetFurniture(parent, 18.2, 15.6, 0, false);
+      // Side lot lamps beside the shop row (clear of the building footprints and the driveway approach)
+      addStreetFurniture(parent, -23.4, 15.6, 0, false);
+      addStreetFurniture(parent, 23.4, 15.6, 0, false);
     } else {
       // Archetype 6: public parking plaza with a corner cafe kiosk & central landscaped island
       const lotPad = new THREE.Mesh(boxGeo, matAsphalt);
