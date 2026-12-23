@@ -92,6 +92,9 @@ export interface ChunkRecord {
 }
 
 export interface TrafficSignalRecord {
+  /** Grid node (intersection) this signal belongs to; each crossing gets its own phase offset. */
+  nodeGx: number;
+  nodeGz: number;
   nsRed: THREE.Mesh | null;
   nsAmber: THREE.Mesh | null;
   nsGreen: THREE.Mesh | null;

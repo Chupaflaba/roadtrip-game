@@ -170,6 +170,44 @@ export function blockHash(bx: number, bz: number, salt = 0): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 }
 
+export type SignalPhase =
+  | 'nsGreen'
+  | 'nsYellow'
+  | 'allRedToEw'
+  | 'ewGreen'
+  | 'ewYellow'
+  | 'allRedToNs';
+
+/** Length of one full N-S / E-W signal cycle in seconds (12 green + 3 yellow + 2 all-red, twice). */
+export const SIGNAL_CYCLE_SECONDS = 34;
+
+/** Seconds from the start of a full cycle to the start of each phase. */
+export const SIGNAL_PHASE_START: Record<SignalPhase, number> = {
+  nsGreen: 0,
+  nsYellow: 12,
+  allRedToEw: 15,
+  ewGreen: 17,
+  ewYellow: 29,
+  allRedToNs: 32,
+};
+
+/** Fixed offset of one intersection inside the cycle, so crossings do not all change together. */
+export function signalOffsetForNode(gx: number, gz: number): number {
+  return blockHash(gx, gz, 911) * SIGNAL_CYCLE_SECONDS;
+}
+
+/** Signal phase of one intersection at a given point in the shared cycle clock. */
+export function signalPhaseAtNode(gx: number, gz: number, cycleSeconds: number): SignalPhase {
+  const raw = (cycleSeconds + signalOffsetForNode(gx, gz)) % SIGNAL_CYCLE_SECONDS;
+  const t = raw < 0 ? raw + SIGNAL_CYCLE_SECONDS : raw;
+  if (t < SIGNAL_PHASE_START.nsYellow) return 'nsGreen';
+  if (t < SIGNAL_PHASE_START.allRedToEw) return 'nsYellow';
+  if (t < SIGNAL_PHASE_START.ewGreen) return 'allRedToEw';
+  if (t < SIGNAL_PHASE_START.ewYellow) return 'ewGreen';
+  if (t < SIGNAL_PHASE_START.allRedToNs) return 'ewYellow';
+  return 'allRedToNs';
+}
+
 export function isGasStationCityBlock(gx: number, gz: number): boolean {
   return Math.floor(blockHash(gx, gz, 11) * 7) === 3;
 }

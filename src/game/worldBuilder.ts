@@ -87,6 +87,16 @@ function sharedStdMat(
   }
   return m;
 }
+/** Shared tyre torus for parked bicycles (not disposed with chunks). */
+let parkedBikeWheelGeoCache: THREE.TorusGeometry | null = null;
+function getParkedBikeWheelGeo(): THREE.TorusGeometry {
+  if (!parkedBikeWheelGeoCache) {
+    parkedBikeWheelGeoCache = new THREE.TorusGeometry(0.31, 0.045, 6, 14);
+    parkedBikeWheelGeoCache.rotateY(Math.PI / 2);
+    parkedBikeWheelGeoCache.userData.shared = true;
+  }
+  return parkedBikeWheelGeoCache;
+}
 const CURVE_LOT_CORNER_R = 1.3; // matches inner curved sidewalk inner radius
 interface CurveLotCut {
   dx: number;
@@ -3048,6 +3058,8 @@ export function createChunk(
       hasEwArm: boolean;
       hasPedNs: boolean;
       hasPedEw: boolean;
+      nodeGx: number;
+      nodeGz: number;
     }[] = [],
   ) {
     const h0 = blockHash(gx, gz, 11);
@@ -3575,9 +3587,327 @@ export function createChunk(
       addSplitRun('W', x0 + curbT / 2, z0 + curbT, z1 - curbT);
     };
 
+    // Parked bicycle slotted in a rack: frame, tyres, saddle, bars and a basket, no rider
+    const addParkedBike = (
+      px: number,
+      pz: number,
+      rotY: number,
+      variant: number,
+      lean = 0.09,
+      baseY = 0.12,
+    ) => {
+      const bike = new THREE.Group();
+      bike.position.set(px, baseY, pz);
+      bike.rotation.set(0, rotY, lean);
+      parent.add(bike);
+      const bikeCols = [2914010, 15295578, 16096779, 4496306, 1409085];
+      const frameCol = bikeCols[Math.abs(variant) % bikeCols.length];
+      const frameMat = sharedStdMat(
+        `parkedBike:${frameCol}`,
+        { color: frameCol, roughness: 0.45, metalness: 0.2 },
+        ctx.sharedMats,
+      );
+      const wheelGeo = getParkedBikeWheelGeo();
+      for (const wz of [-0.56, 0.56]) {
+        const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+        wheel.position.set(0, 0.355, wz);
+        bike.add(wheel);
+      }
+      const part = (
+        geo: THREE.BufferGeometry,
+        mat: THREE.Material,
+        sx: number,
+        sy: number,
+        sz: number,
+        x: number,
+        y: number,
+        z: number,
+        rx = 0,
+      ) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.scale.set(sx, sy, sz);
+        m.position.set(x, y, z);
+        m.rotation.x = rx;
+        bike.add(m);
+      };
+      part(cylGeo, frameMat, 0.055, 0.82, 0.055, 0, 0.56, 0.08, 0.88);
+      part(cylGeo, frameMat, 0.055, 0.68, 0.055, 0, 0.62, -0.22, -0.2);
+      part(cylGeo, frameMat, 0.05, 0.72, 0.05, 0, 0.68, 0.44, -0.25);
+      part(boxGeo, polBlack, 0.16, 0.07, 0.32, 0, 0.95, -0.31);
+      part(boxGeo, matPole, 0.62, 0.05, 0.05, 0, 1.02, 0.36);
+      if (Math.abs(variant) % 2 === 0) {
+        part(
+          boxGeo,
+          sharedStdMat('parkedBikeBasket', { color: 12030816, roughness: 0.9 }, ctx.sharedMats),
+          0.32,
+          0.24,
+          0.26,
+          0,
+          0.92,
+          0.44,
+        );
+      }
+    };
+
+    // Street life for the whole city: one food cart, flower stand, fruit stand or busker per block
+    const addStreetLife = (
+      kind: 'hotdog' | 'flowers' | 'fruit' | 'music',
+      vx: number,
+      vz: number,
+      rotY: number,
+      seed: number,
+      baseY = 0.12,
+    ) => {
+      const g = new THREE.Group();
+      g.position.set(vx, baseY, vz);
+      g.rotation.y = rotY;
+      parent.add(g);
+      const std = (key: string, color: number, roughness: number, metalness = 0) =>
+        sharedStdMat(`street:${key}`, { color, roughness, metalness }, ctx.sharedMats);
+      const P = (
+        geo: THREE.BufferGeometry,
+        mat: THREE.Material,
+        sx: number,
+        sy: number,
+        sz: number,
+        x: number,
+        y: number,
+        z: number,
+        rx = 0,
+        ry = 0,
+        rz = 0,
+      ) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.scale.set(sx, sy, sz);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, rz);
+        g.add(m);
+        return m;
+      };
+      const placePerson = (lx: number, lz: number, yaw: number, variant: number) => {
+        const wx = vx + lx * Math.cos(rotY) + lz * Math.sin(rotY);
+        const wz = vz - lx * Math.sin(rotY) + lz * Math.cos(rotY);
+        addStaticPerson(wx, wz, rotY + yaw, variant, false, baseY);
+      };
+
+      const steel = std('steel', 0x9ca3af, 0.5, 0.35);
+      const red = std('red', 0xdc2626, 0.7);
+      const green = std('green', 0x16a34a, 0.75);
+      const yellow = std('yellow', 0xfacc15, 0.7);
+      const tan = std('tan', 0xeab676, 0.85);
+      const sausage = std('sausage', 0xa8552b, 0.7);
+      const vendorIdx = Math.floor(seed * 5) + 1;
+
+      if (kind === 'hotdog') {
+        g.userData.solid = { halfW: 1.25, halfD: 0.7, walkThru: true };
+        // Red push cart with steel top, wheels, umbrella and hot dogs
+        P(boxGeo, polBlack, 1.9, 0.1, 0.86, 0, 0.31, 0);
+        P(boxGeo, red, 1.9, 0.86, 0.86, 0, 0.78, 0);
+        P(boxGeo, steel, 2.04, 0.06, 0.98, 0, 1.24, 0);
+        for (const wx of [-0.62, 0.62]) {
+          P(cylGeo, polBlack, 0.66, 0.12, 0.66, wx, 0.33, 0, Math.PI / 2);
+        }
+        // Menu board on the street side
+        P(boxGeo, matWallWhite, 0.84, 0.34, 0.04, 0, 0.72, 0.445);
+        P(boxGeo, red, 0.6, 0.08, 0.03, 0, 0.8, 0.47);
+        P(boxGeo, yellow, 0.44, 0.06, 0.03, 0, 0.67, 0.47);
+        // Hot dog tray on top
+        P(boxGeo, steel, 0.86, 0.08, 0.52, -0.34, 1.31, 0.02);
+        for (const hx of [-0.62, -0.2]) {
+          P(boxGeo, tan, 0.38, 0.09, 0.16, hx, 1.39, 0);
+          P(boxGeo, sausage, 0.42, 0.06, 0.08, hx, 1.45, 0);
+        }
+        P(cylGeo, yellow, 0.09, 0.28, 0.09, 0.24, 1.42, 0.04);
+        // Umbrella with a white trim ring under the canopy
+        P(cylGeo, matPole, 0.07, 1.86, 0.07, 0.3, 2.16, -0.05);
+        P(coneGeo, red, 2.5, 0.62, 2.5, 0.3, 2.98, -0.05);
+        P(cylGeo, matWallWhite, 2.56, 0.06, 2.56, 0.3, 2.665, -0.05);
+        P(sphereGeo, matWallWhite, 0.16, 0.16, 0.16, 0.3, 3.32, -0.05);
+        // Vendor behind the cart, customer in front on some blocks
+        placePerson(0.15, -0.72, 0, vendorIdx);
+        if (seed > 0.55) placePerson(-0.45, 1.05, Math.PI, vendorIdx + 3);
+      } else if (kind === 'flowers') {
+        g.userData.solid = { halfW: 1.3, halfD: 0.75, walkThru: true };
+        // Wooden table with galvanized buckets full of flowers
+        P(boxGeo, matWood, 1.95, 0.08, 0.82, 0, 0.95, 0);
+        for (const lx of [-0.78, 0.78]) {
+          P(boxGeo, matWood, 0.12, 0.9, 0.66, lx, 0.46, 0);
+        }
+        P(boxGeo, matWood, 1.6, 0.08, 0.1, 0, 0.42, 0);
+        const bloomCols = [0xf43f5e, 0xfacc15, 0xf97316, 0xa855f7, 0xf472b6, 0xfb7185];
+        const buckets: [number, number, number, number][] = [
+          [-0.62, 1.2, 0, 0],
+          [0, 1.2, 0, 1],
+          [0.62, 1.2, 0, 2],
+          [-0.45, 0.21, 0.62, 3],
+          [0.45, 0.21, 0.62, 4],
+        ];
+        for (const [bx, by, bz, bi] of buckets) {
+          P(cylGeo, steel, 0.36, 0.42, 0.36, bx, by, bz);
+          P(sphereGeo, matFoliage1, 0.46, 0.3, 0.42, bx, by + 0.28, bz);
+          for (let f = 0; f < 5; f++) {
+            const ang = (f / 5) * Math.PI * 2 + bi * 0.7;
+            const col = bloomCols[(bi + f) % bloomCols.length];
+            P(
+              sphereGeo,
+              std(`bloom:${col}`, col, 0.8),
+              0.22,
+              0.2,
+              0.22,
+              bx + Math.cos(ang) * 0.17,
+              by + 0.4 + (f % 2) * 0.07,
+              bz + Math.sin(ang) * 0.15,
+            );
+          }
+        }
+        // Vendor behind the table, customer in front on some blocks
+        placePerson(0.15, -0.68, 0, vendorIdx);
+        if (seed > 0.55) placePerson(0, 1.05, Math.PI, vendorIdx + 3);
+      } else if (kind === 'fruit') {
+        g.userData.solid = { halfW: 1.35, halfD: 0.85, walkThru: true };
+        // Striped awning over a wooden produce table with crates of fruit
+        for (const px of [-0.98, 0.98]) {
+          P(cylGeo, matPole, 0.07, 2.45, 0.07, px, 1.225, -0.42);
+        }
+        for (let a = 0; a < 6; a++) {
+          P(
+            boxGeo,
+            a % 2 === 0 ? matWallWhite : green,
+            0.42,
+            0.05,
+            1.25,
+            -1.0 + a * 0.4,
+            2.36,
+            0.14,
+            0.18,
+          );
+        }
+        P(boxGeo, matWood, 2, 0.08, 0.82, 0, 0.88, 0.04);
+        for (const lx of [-0.85, 0.85]) {
+          P(boxGeo, matWood, 0.12, 0.84, 0.68, lx, 0.42, 0.04);
+        }
+        // Two crates of fruit on the table
+        P(boxGeo, matWood, 0.88, 0.28, 0.64, -0.48, 1.055, 0.04);
+        P(boxGeo, matWood, 0.88, 0.28, 0.64, 0.48, 1.055, 0.04);
+        const fruitMats = [
+          std('fruitRed', 0xdc2626, 0.65),
+          std('fruitOrange', 0xf97316, 0.65),
+          std('fruitGreen', 0x22c55e, 0.65),
+          std('fruitYellow', 0xfacc15, 0.65),
+        ];
+        for (const [cx, mi] of [
+          [-0.48, 0],
+          [0.48, 1],
+        ] as [number, number][]) {
+          for (let fi = 0; fi < 8; fi++) {
+            const fx = cx + ((fi % 4) - 1.5) * 0.19;
+            const fz = 0.04 + (fi < 4 ? -0.15 : 0.15);
+            P(
+              sphereGeo,
+              fruitMats[(mi + fi) % fruitMats.length],
+              0.21,
+              0.2,
+              0.21,
+              fx,
+              1.28 + (fi % 2) * 0.04,
+              fz,
+            );
+          }
+        }
+        // Small price cards on sticks
+        for (const [px, pmat] of [
+          [-0.48, red],
+          [0.48, green],
+        ] as [number, THREE.Material][]) {
+          P(cylGeo, matPole, 0.04, 0.34, 0.04, px, 1.5, 0.45);
+          P(boxGeo, matWallWhite, 0.3, 0.2, 0.03, px, 1.7, 0.45);
+          P(boxGeo, pmat, 0.22, 0.05, 0.02, px, 1.71, 0.47);
+        }
+        // Crates on the pavement in front, vendor behind the table
+        P(boxGeo, matWood, 0.74, 0.44, 0.56, -0.52, 0.215, 0.88);
+        P(boxGeo, matWood, 0.74, 0.44, 0.56, 0.52, 0.215, 0.88);
+        for (const [cx, mi] of [
+          [-0.52, 0],
+          [0.52, 3],
+        ] as [number, number][]) {
+          for (let fi = 0; fi < 4; fi++) {
+            P(
+              sphereGeo,
+              fruitMats[(mi + fi) % fruitMats.length],
+              0.22,
+              0.21,
+              0.22,
+              cx + ((fi % 2) - 0.5) * 0.34,
+              0.52,
+              0.88 + (fi < 2 ? -0.14 : 0.14),
+            );
+          }
+        }
+        placePerson(0.1, -0.7, 0, vendorIdx);
+        if (seed > 0.5) placePerson(1.35, 0.8, -2.05, vendorIdx + 3);
+      } else {
+        g.userData.solid = { halfW: 1.15, halfD: 0.95, walkThru: true };
+        // Open guitar case with coins, an amp on a crate and a busker with a guitar
+        P(boxGeo, polBlack, 0.98, 0.12, 0.62, 0, 0.055, 0.86);
+        P(boxGeo, std('caseLining', 0x7c2d12, 0.9), 0.84, 0.04, 0.5, 0, 0.12, 0.86);
+        P(boxGeo, polBlack, 0.98, 0.56, 0.08, 0, 0.3, 1.2, 0.22);
+        for (const [cx, cz] of [
+          [-0.22, 0.79],
+          [-0.05, 0.9],
+          [0.14, 0.8],
+          [0.27, 0.95],
+          [0.02, 0.74],
+        ] as const) {
+          P(cylGeo, matNeonGold, 0.09, 0.02, 0.09, cx, 0.15, cz);
+        }
+        P(boxGeo, matWood, 0.52, 0.46, 0.5, 0.92, 0.225, -0.42);
+        P(boxGeo, polBlack, 0.44, 0.34, 0.34, 0.92, 0.6, -0.42);
+        P(cylGeo, steel, 0.2, 0.03, 0.2, 0.92, 0.6, -0.24, Math.PI / 2);
+        // Guitar held across the busker's front, tilted up to the right
+        const guitar = new THREE.Group();
+        guitar.position.set(0.02, 1.01, 0.16);
+        guitar.rotation.z = -0.95;
+        g.add(guitar);
+        const GP = (
+          geo: THREE.BufferGeometry,
+          mat: THREE.Material,
+          sx: number,
+          sy: number,
+          sz: number,
+          x: number,
+          y: number,
+          z: number,
+          rx = 0,
+        ) => {
+          const m = new THREE.Mesh(geo, mat);
+          m.scale.set(sx, sy, sz);
+          m.position.set(x, y, z);
+          m.rotation.x = rx;
+          guitar.add(m);
+        };
+        const woodBody = std('guitar', 0xb45309, 0.6);
+        GP(sphereGeo, woodBody, 0.42, 0.5, 0.16, 0, -0.12, 0);
+        GP(sphereGeo, woodBody, 0.34, 0.34, 0.15, 0, 0.12, 0);
+        GP(cylGeo, polBlack, 0.17, 0.02, 0.17, 0, 0, 0.09, Math.PI / 2);
+        GP(boxGeo, polBlack, 0.09, 0.66, 0.06, 0, 0.52, 0);
+        GP(boxGeo, woodBody, 0.14, 0.16, 0.07, 0, 0.9, 0);
+        GP(boxGeo, steel, 0.04, 0.3, 0.02, 0, 0.52, 0.045);
+        // Busker and a listener
+        placePerson(0, 0, 0, vendorIdx);
+        if (seed > 0.45) placePerson(-0.95, 0.85, 2.3, vendorIdx + 3);
+      }
+    };
+
     // Road- and driveway-aware sidewalk streetscape on ALL active straight road edges
     const addSidewalkStreetscape = (occupiedSouth: number[], occupiedNorth: number[]) => {
       const curbInset = LOT_HALF + 2.05; // 27.85: cleanly centered on sidewalk, 0.9m clear of curb (28.76)
+      // Spots already taken on each edge (furniture, bins, racks), used to keep street-life props clear
+      const lifeUsed: Record<'N' | 'S' | 'E' | 'W', number[]> = {
+        N: [...occupiedNorth],
+        S: [...occupiedSouth],
+        E: [],
+        W: [],
+      };
       const innerInset = LOT_HALF + 0.95; // 26.75: near building lot line
       const isFree = (list: number[], x: number, pad = 2.0) =>
         list.every((ox) => Math.abs(x - ox) > pad);
@@ -3616,6 +3946,7 @@ export function createChunk(
           meterHead.scale.set(0.28, 0.42, 0.22);
           meterHead.position.set(mx, 1.38, curbInset);
           parent.add(meterHead);
+          lifeUsed.S.push(mx);
         }
         // Blue USPS-style mailbox
         if (isClearOfDriveways('S', -16.5, 1.0) && isFree(occ, -16.5, 1.8)) {
@@ -3630,6 +3961,7 @@ export function createChunk(
           mailBox.userData.solid = { halfW: 0.38, halfD: 0.32, walkThru: true };
           parent.add(mailBox);
           occ.push(-16.5);
+          lifeUsed.S.push(-16.5);
         }
         // Newsstand or newspaper vending box cluster where clear
         for (const candX of [16.5, -12.8, 13.0]) {
@@ -3664,6 +3996,7 @@ export function createChunk(
               addNewsBoxCluster(candX, LOT_HALF + 1.05, 0, 0.12);
             }
             occ.push(candX);
+            lifeUsed.S.push(candX);
             break;
           }
         }
@@ -3672,6 +4005,7 @@ export function createChunk(
           if (isClearOfDriveways('S', tx, 0.9) && isFree(occ, tx, 1.5)) {
             addCityTrashCan(tx, curbInset - 0.15, 0.12);
             occ.push(tx);
+            lifeUsed.S.push(tx);
           }
         }
         for (const brX of [20.8, -20.8]) {
@@ -3690,7 +4024,13 @@ export function createChunk(
               topBar.position.set(hx, 0.9, curbInset);
               parent.add(topBar);
             }
+            // Two parked bikes slotted between the three rack hoops
+            const bikeSeed = blockHash(gx, gz, 917);
+            const bikeVar = Math.floor(bikeSeed * 5);
+            addParkedBike(brX - 0.35, curbInset, 0.03, bikeVar, 0.09);
+            addParkedBike(brX + 0.35, curbInset, Math.PI - 0.04, bikeVar + 2, -0.08);
             occ.push(brX);
+            lifeUsed.S.push(brX);
             break;
           }
         }
@@ -3709,16 +4049,20 @@ export function createChunk(
           meterHead.scale.set(0.28, 0.42, 0.22);
           meterHead.position.set(mx, 1.38, -curbInset);
           parent.add(meterHead);
+          lifeUsed.N.push(mx);
         }
         if (isClearOfDriveways('N', 12.0, 1.2) && isFree(occN, 12.0, 2.0)) {
           addNewsBoxCluster(12.0, -innerInset, Math.PI, 0.12);
           occN.push(12.0);
+          lifeUsed.N.push(12.0);
         }
         if (isClearOfDriveways('N', -15.5, 0.9) && isFree(occN, -15.5, 1.6)) {
           addCityTrashCan(-15.5, -curbInset + 0.15, 0.12);
+          lifeUsed.N.push(-15.5);
         }
         if (isClearOfDriveways('N', 2.0, 1.5) && isFree(occN, 2.0, 2.4)) {
           addCityPlanter(2.0, -LOT_HALF + 0.95, 2.6, 1.15, h2, false, 0.85, 0, 0.18);
+          lifeUsed.N.push(2.0);
         }
       }
 
@@ -3736,11 +4080,13 @@ export function createChunk(
             false,
             true,
           );
+          lifeUsed[sideDir].push(lampZ);
         }
         for (const pz of [-13.5, 12.5]) {
           const trashZ = pz + (pz > 0 ? 1.8 : -1.8);
           if (isClearOfDriveways(sideDir, trashZ, 0.9)) {
             addCityTrashCan(sign * curbInset, trashZ, 0.12);
+            lifeUsed[sideDir].push(trashZ);
           }
           if (archetype !== 0 && archetype !== 6 && isClearOfDriveways(sideDir, pz, 1.5)) {
             addCityPlanter(
@@ -3754,6 +4100,41 @@ export function createChunk(
               0,
               0.18,
             );
+            lifeUsed[sideDir].push(pz);
+          }
+        }
+      }
+
+      // Street life across the whole city: one food cart, flower stand, fruit stand or busker on a
+      // clear sidewalk spot of this block, picked and placed by the block seed so every town differs
+      if (blockHash(gx, gz, 947) > 0.2) {
+        const lifeKinds = ['hotdog', 'flowers', 'fruit', 'music'] as const;
+        const lifeKind = lifeKinds[Math.floor(blockHash(gx, gz, 941) * lifeKinds.length) % lifeKinds.length];
+        const dirOrder: ('S' | 'N' | 'E' | 'W')[] = ['S', 'N', 'E', 'W'];
+        const dirStart = Math.floor(blockHash(gx, gz, 953) * 4);
+        const lifeCoords = [7.5, -8.0, 14.5, -14.0, -1.5, 18.0];
+        const lifeOff = Math.floor(blockHash(gx, gz, 967) * lifeCoords.length);
+        let placed = false;
+        for (let di = 0; di < 4 && !placed; di++) {
+          const dir = dirOrder[(dirStart + di) % 4];
+          if (!cityRoads[dir]) continue;
+          for (let ci = 0; ci < lifeCoords.length; ci++) {
+            const along = lifeCoords[(lifeOff + ci) % lifeCoords.length];
+            if (!isClearOfDriveways(dir, along, 2.2)) continue;
+            if (!lifeUsed[dir].every((ox) => Math.abs(along - ox) > 2.9)) continue;
+            const rotY = dir === 'S' ? 0 : dir === 'N' ? Math.PI : dir === 'E' ? Math.PI / 2 : -Math.PI / 2;
+            const [vx, vz] =
+              dir === 'S'
+                ? [along, LOT_HALF + 1.65]
+                : dir === 'N'
+                  ? [along, -(LOT_HALF + 1.65)]
+                  : dir === 'E'
+                    ? [LOT_HALF + 1.65, along]
+                    : [-(LOT_HALF + 1.65), along];
+            addStreetLife(lifeKind, vx, vz, rotY, blockHash(gx, gz, 971), 0.12);
+            lifeUsed[dir].push(along);
+            placed = true;
+            break;
           }
         }
       }
@@ -6380,7 +6761,7 @@ export function createChunk(
     }
 
     // Traffic signals stand only at real 3-way/4-way intersections with per-road mast arms and pedestrian Walk/Don't Walk signals
-    for (const { sx: csx, sz: csz, hasNsArm, hasEwArm, hasPedNs, hasPedEw } of signalCorners) {
+    for (const { sx: csx, sz: csz, hasNsArm, hasEwArm, hasPedNs, hasPedEw, nodeGx, nodeGz } of signalCorners) {
       const spX = csx * (swEdge - 0.5);
       const spZ = csz * (swEdge - 0.5);
       const armY = 6.85;
@@ -6526,6 +6907,8 @@ export function createChunk(
 
       if (nsRed || ewRed || pedNsWalk || pedEwWalk) {
         citySignalMeshes.push({
+          nodeGx,
+          nodeGz,
           nsRed,
           nsAmber,
           nsGreen,
@@ -7492,6 +7875,8 @@ export function createChunk(
       hasEwArm: boolean;
       hasPedNs: boolean;
       hasPedEw: boolean;
+      nodeGx: number;
+      nodeGz: number;
     }[] = [];
     if (!isCityBorder) {
       const pushSignalCorner = (csx: 1 | -1, csz: 1 | -1) => {
@@ -7504,7 +7889,7 @@ export function createChunk(
         // Pedestrian signals mount only where a crosswalk road leg meets this corner
         const hasPedNs = csx === -1 ? nodeMask.nodeE : nodeMask.nodeW;
         const hasPedEw = csz === -1 ? nodeMask.nodeS : nodeMask.nodeN;
-        citySignalCorners.push({ sx: csx, sz: csz, hasNsArm, hasEwArm, hasPedNs, hasPedEw });
+        citySignalCorners.push({ sx: csx, sz: csz, hasNsArm, hasEwArm, hasPedNs, hasPedEw, nodeGx: ngx, nodeGz: ngz });
       };
       pushSignalCorner(-1, -1);
       pushSignalCorner(1, -1);

@@ -49,6 +49,7 @@ import {
   METERS_PER_MILE,
   ROAD_WIDTH,
   SIDEWALK_WIDTH,
+  SIGNAL_PHASE_START,
   TANK_RANGE_METERS,
   findNearestCityGasStation,
   findRoadPath,
@@ -62,6 +63,7 @@ import {
   isGasStationCityBlock,
   isValidSidewalkPoint,
   setWorldSeed,
+  signalPhaseAtNode,
 } from './worldLogic';
 
 function detectSoftwareGl(): boolean {
@@ -2294,6 +2296,8 @@ export function mountRoadTripEngine(
     patrolLifetime: 0,
     lastStopNodeKey: '',
     stoppedAtCurrentNode: false,
+    approachNodeKey: '',
+    approachAxis: 'ns' as 'ns' | 'ew',
     violationCooldown: 0,
     trafficLightTimer: 0,
     nsGreenPhase: true,
@@ -3651,14 +3655,26 @@ export function mountRoadTripEngine(
     }
   }
 
-  let signalSyncCount = -1;
+  // Every crossing reads the same clock with its own fixed offset, so signals
+  // change on separate schedules instead of the whole city flipping at once.
+  const signalCycleSeconds = () => SIGNAL_PHASE_START[sim.signalPhase] + sim.trafficLightTimer;
+  const nodeSignalPhase = (nodeGx: number, nodeGz: number) =>
+    signalPhaseAtNode(nodeGx, nodeGz, signalCycleSeconds());
+  const nodeSignalPhaseAtWorld = (nodeX: number, nodeZ: number) =>
+    nodeSignalPhase(
+      Math.round((nodeX + BLOCK_SIZE / 2) / BLOCK_SIZE),
+      Math.round((nodeZ + BLOCK_SIZE / 2) / BLOCK_SIZE),
+    );
+
   const applySignalPhase = (nowMs = performance.now()) => {
-    const nsGreenNow = sim.signalPhase === 'nsGreen';
-    const nsYellowNow = sim.signalPhase === 'nsYellow';
-    const ewGreenNow = sim.signalPhase === 'ewGreen';
-    const ewYellowNow = sim.signalPhase === 'ewYellow';
+    const cycle = signalCycleSeconds();
     const flashOn = Math.sin(nowMs * 0.012) > 0;
     for (const sig of citySignalMeshes) {
+      const phase = signalPhaseAtNode(sig.nodeGx, sig.nodeGz, cycle);
+      const nsGreenNow = phase === 'nsGreen';
+      const nsYellowNow = phase === 'nsYellow';
+      const ewGreenNow = phase === 'ewGreen';
+      const ewYellowNow = phase === 'ewYellow';
       if (sig.nsRed) {
         sig.nsRed.material =
           nsGreenNow || nsYellowNow ? assets.matSignalRedOff : assets.matSignalRedOn;
@@ -3820,7 +3836,6 @@ export function mountRoadTripEngine(
           : sim.signalPhase === 'nsYellow' || sim.signalPhase === 'ewYellow'
             ? 3
             : 2;
-      let phaseChanged = false;
       if (sim.trafficLightTimer >= signalDur) {
         sim.trafficLightTimer = 0;
         if (sim.signalPhase === 'nsGreen') {
@@ -3838,18 +3853,9 @@ export function mountRoadTripEngine(
           sim.signalPhase = 'nsGreen';
           sim.nsGreenPhase = true;
         }
-        phaseChanged = true;
       }
-      // Keep newly loaded intersections in sync and blink orange Don't Walk hands during yellow
-      if (
-        phaseChanged ||
-        citySignalMeshes.length !== signalSyncCount ||
-        sim.signalPhase === 'nsYellow' ||
-        sim.signalPhase === 'ewYellow'
-      ) {
-        signalSyncCount = citySignalMeshes.length;
-        applySignalPhase(now);
-      }
+      // Per-intersection offsets and flashing Don't Walk hands need the lamps refreshed every frame
+      applySignalPhase(now);
 
       if (foot.active) {
         // Walking / jogging / jumping on foot (frozen once an officer has hold of the player)
@@ -4288,7 +4294,7 @@ export function mountRoadTripEngine(
           if (nodeMask.armCount >= 3) {
             const nodeCoord = nearestNodeIndex * BLOCK_SIZE - halfB;
             const distToNode = (nodeCoord - tv.pos) * tv.dir;
-            const phase = sim.signalPhase;
+            const phase = nodeSignalPhase(nodeGx, nodeGz);
             const facingRed =
               tv.axis === 'z'
                 ? phase !== 'nsGreen' && phase !== 'nsYellow'
@@ -4679,10 +4685,9 @@ export function mountRoadTripEngine(
             const cdz = toZ / remDist;
             ped.dirX = cdx;
             ped.dirZ = cdz;
+            const crossPhase = nodeSignalPhaseAtWorld(cross.nodeX, cross.nodeZ);
             const walkLightOn =
-              cross.axis === 'ns'
-                ? sim.signalPhase === 'nsGreen'
-                : sim.signalPhase === 'ewGreen';
+              cross.axis === 'ns' ? crossPhase === 'nsGreen' : crossPhase === 'ewGreen';
             const hurryMult = walkLightOn ? 1.12 : 1.48;
             const cStep = ped.speed * hurryMult * dt;
             const jogScale = ped.isJogger ? 1.48 : ped.isChild ? 1.32 : 1.0;
@@ -4740,10 +4745,9 @@ export function mountRoadTripEngine(
           } else {
             ped.dirX = wait.dirX;
             ped.dirZ = wait.dirZ;
+            const waitPhase = nodeSignalPhaseAtWorld(wait.nodeX, wait.nodeZ);
             const walkOn =
-              wait.axis === 'ns'
-                ? sim.signalPhase === 'nsGreen'
-                : sim.signalPhase === 'ewGreen';
+              wait.axis === 'ns' ? waitPhase === 'nsGreen' : waitPhase === 'ewGreen';
             if (
               walkOn &&
               !isVehicleNearCrosswalk(wait.targetX, wait.targetZ, wait.axis, wait.nodeX, wait.nodeZ)
@@ -4917,10 +4921,9 @@ export function mountRoadTripEngine(
                 isValidSidewalkPoint(targetX, targetZ) &&
                 !resolveSolid(targetX, targetZ, 0.4, true).hit
               ) {
+                const crossPhase = nodeSignalPhaseAtWorld(nearNodeX2, nearNodeZ2);
                 const walkOn =
-                  axis === 'ns'
-                    ? sim.signalPhase === 'nsGreen'
-                    : sim.signalPhase === 'ewGreen';
+                  axis === 'ns' ? crossPhase === 'nsGreen' : crossPhase === 'ewGreen';
                 const cDirX = walkingNs ? 0 : stepSign;
                 const cDirZ = walkingNs ? stepSign : 0;
                 if (
@@ -6103,6 +6106,16 @@ export function mountRoadTripEngine(
       const nearNodeZ = Math.round((sim.z + BLOCK_SIZE / 2) / BLOCK_SIZE) * BLOCK_SIZE - BLOCK_SIZE / 2;
       const distToIntersection = Math.hypot(sim.x - nearNodeX, sim.z - nearNodeZ);
       const currentNodeKey = `${nearNodeX},${nearNodeZ}`;
+      // Remember which road the player came in on, so a legal turn on green never counts as running a red
+      if (distToIntersection < 22) {
+        if (sim.approachNodeKey !== currentNodeKey) {
+          sim.approachNodeKey = currentNodeKey;
+          sim.approachAxis =
+            Math.abs(Math.cos(sim.heading)) >= Math.abs(Math.sin(sim.heading)) ? 'ns' : 'ew';
+        }
+      } else if (sim.approachNodeKey === currentNodeKey) {
+        sim.approachNodeKey = '';
+      }
       if (distToIntersection < 14) {
         if (sim.lastStopNodeKey !== currentNodeKey) {
           sim.lastStopNodeKey = currentNodeKey;
@@ -6130,11 +6143,11 @@ export function mountRoadTripEngine(
           distToIntersection < 6.5 &&
           speedMph > 9
         ) {
-          const movingNorthSouth = Math.abs(Math.cos(sim.heading)) >= Math.abs(Math.sin(sim.heading));
-          const phase = sim.signalPhase;
-          const facingRed = movingNorthSouth
-            ? phase !== 'nsGreen' && phase !== 'nsYellow'
-            : phase !== 'ewGreen' && phase !== 'ewYellow';
+          const phase = nodeSignalPhase(nodeGx, nodeGz);
+          const facingRed =
+            sim.approachAxis === 'ns'
+              ? phase !== 'nsGreen' && phase !== 'nsYellow'
+              : phase !== 'ewGreen' && phase !== 'ewYellow';
           if (facingRed) violationReason = 'Ran red light';
         } else if (speedMph > 45) {
           violationReason = 'Speeding';
