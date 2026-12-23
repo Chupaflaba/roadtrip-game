@@ -3900,6 +3900,231 @@ export function createChunk(
       ];
       return slots.map((slot, i) => ({ ...slot, ...PLAZA_SHOP_POOL[order[i]] }));
     };
+    // One matching prop in front of each plaza shop, set left of the door path (the door sits at x + 4.48)
+    const addPlazaShopProps = (shops: (PlazaShopDef & ShopSpec)[]) => {
+      const addMat = (key: string, color: number, roughness: number, emissive?: number) =>
+        sharedStdMat(
+          key,
+          emissive === undefined
+            ? { color, roughness }
+            : { color, roughness, emissive, emissiveIntensity: 0.35 },
+          ctx.sharedMats,
+        );
+      for (const s of shops) {
+        const rowZ = s.facingSouth ? -2.8 : 2.8;
+        const frontZ = s.z + (s.facingSouth ? s.d / 2 : -s.d / 2);
+        if (s.name === 'SUNRISE\nBAKERY') {
+          const breadCart = new THREE.Mesh(boxGeo, matWood);
+          breadCart.scale.set(2.4, 0.95, 1.2);
+          breadCart.position.set(s.x, 0.65, rowZ);
+          breadCart.userData.solid = { halfW: 1.25, halfD: 0.65 };
+          parent.add(breadCart);
+          const loafMat = addMat('plazaLoaf:14251782', 14251782, 0.85);
+          for (let b = -0.7; b <= 0.7; b += 0.45) {
+            const loaf = new THREE.Mesh(boxGeo, loafMat);
+            loaf.scale.set(0.32, 0.22, 0.55);
+            loaf.position.set(s.x + b, 1.22, rowZ);
+            parent.add(loaf);
+          }
+        } else if (s.name === 'BEAN &\nBREW CAFE') {
+          const tableZ = s.facingSouth ? -2.3 : 2.3;
+          addPatioTableUmbrella(s.x - 3.9, tableZ, 1483594);
+          addPatioTableUmbrella(s.x + 0.1, tableZ, 1409085);
+        } else if (s.name === 'PIXEL\nARCADE') {
+          const arcade = new THREE.Group();
+          arcade.position.set(s.x - 1.0, 0.215, rowZ);
+          arcade.rotation.y = s.facingSouth ? 0 : Math.PI;
+          arcade.userData.solid = { halfW: 0.55, halfD: 0.5 };
+          parent.add(arcade);
+          const cabinet = addMat('plazaArcadeBody', 0x312e81, 0.55);
+          const cabinetDark = addMat('plazaArcadeDark', 0x1e1b4b, 0.7);
+          const magenta = addMat('plazaArcadeMagenta', 0xf43f5e, 0.55, 0xf43f5e);
+          const cyan = addMat('plazaArcadeCyan', 0x38bdf8, 0.5, 0x38bdf8);
+          const amber = addMat('plazaArcadeAmber', 0xfde047, 0.5, 0xfde047);
+          const screen = addMat('plazaArcadeScreen', 0x075985, 0.3, 0x22d3ee);
+          const A = (
+            mat: THREE.Material,
+            sx: number,
+            sy: number,
+            sz: number,
+            x: number,
+            y: number,
+            z: number,
+          ) => {
+            const m = new THREE.Mesh(boxGeo, mat);
+            m.scale.set(sx, sy, sz);
+            m.position.set(x, y, z);
+            arcade.add(m);
+          };
+          // Upright cabinet: kick plate, body, side art, control deck, coin door, marquee and lit screen
+          A(cabinetDark, 0.95, 0.1, 0.78, 0, 0.05, 0);
+          A(cabinet, 0.9, 1.05, 0.72, 0, 0.62, 0);
+          A(cabinet, 0.9, 0.8, 0.72, 0, 1.54, 0);
+          for (const sd of [-1, 1]) {
+            A(magenta, 0.03, 0.68, 0.5, sd * 0.455, 1.5, 0);
+            A(cyan, 0.036, 0.12, 0.36, sd * 0.456, 1.6, 0);
+          }
+          A(cabinetDark, 0.98, 0.1, 0.86, 0, 1.16, 0.02);
+          A(cabinetDark, 0.24, 0.26, 0.04, 0.15, 0.55, 0.375);
+          A(amber, 0.025, 0.06, 0.02, 0.11, 0.58, 0.402);
+          A(amber, 0.025, 0.06, 0.02, 0.19, 0.58, 0.402);
+          A(cabinetDark, 0.8, 0.5, 0.05, 0, 1.47, 0.375);
+          A(screen, 0.68, 0.4, 0.03, 0, 1.47, 0.405);
+          A(amber, 0.36, 0.05, 0.02, 0, 1.63, 0.432);
+          A(magenta, 0.09, 0.09, 0.02, -0.12, 1.47, 0.432);
+          A(magenta, 0.09, 0.09, 0.02, 0.12, 1.47, 0.432);
+          A(amber, 0.09, 0.09, 0.02, 0, 1.37, 0.432);
+          A(cyan, 0.92, 0.16, 0.08, 0, 1.84, 0.39);
+          A(amber, 0.5, 0.07, 0.02, 0, 1.84, 0.44);
+          const stickBase = new THREE.Mesh(cylGeo, cabinetDark);
+          stickBase.scale.set(0.14, 0.04, 0.14);
+          stickBase.position.set(-0.2, 1.225, 0.14);
+          arcade.add(stickBase);
+          const stick = new THREE.Mesh(cylGeo, cabinetDark);
+          stick.scale.set(0.035, 0.16, 0.035);
+          stick.position.set(-0.2, 1.31, 0.14);
+          arcade.add(stick);
+          const ball = new THREE.Mesh(sphereGeo, magenta);
+          ball.scale.set(0.11, 0.11, 0.11);
+          ball.position.set(-0.2, 1.4, 0.14);
+          arcade.add(ball);
+          for (const [bx, bmat] of [
+            [0.02, magenta],
+            [0.18, cyan],
+          ] as [number, THREE.Material][]) {
+            const btn = new THREE.Mesh(cylGeo, bmat);
+            btn.scale.set(0.085, 0.035, 0.085);
+            btn.position.set(bx, 1.225, 0.16);
+            arcade.add(btn);
+          }
+        } else if (s.name === 'ACE\nHARDWARE') {
+          const rack = new THREE.Group();
+          rack.position.set(s.x, 0, rowZ);
+          rack.rotation.y = s.facingSouth ? 0 : Math.PI;
+          rack.userData.solid = { halfW: 1.35, halfD: 0.6 };
+          parent.add(rack);
+          const steel = addMat('plazaToolSteel', 0x94a3b8, 0.45);
+          const yellow = addMat('plazaToolYellow', 0xfacc15, 0.6);
+          const blue = addMat('plazaPaintBlue', 0x2563eb, 0.6);
+          const dark = addMat('plazaToolDark', 0x334155, 0.65);
+          const R = (
+            mat: THREE.Material,
+            sx: number,
+            sy: number,
+            sz: number,
+            x: number,
+            y: number,
+            z: number,
+          ) => {
+            const m = new THREE.Mesh(boxGeo, mat);
+            m.scale.set(sx, sy, sz);
+            m.position.set(x, y, z);
+            rack.add(m);
+          };
+          // Red tool bench with a wood top, hanging tools and supplies on top
+          R(matHydrant, 2.6, 0.85, 1.0, 0, 0.6, 0);
+          R(matWood, 2.7, 0.08, 1.1, 0, 1.065, 0);
+          // Hammer, wrench and saw on the courtyard side
+          R(matWood, 0.09, 0.5, 0.06, -0.55, 0.66, 0.515);
+          R(steel, 0.32, 0.14, 0.08, -0.55, 0.92, 0.52);
+          R(steel, 0.1, 0.46, 0.06, 0.1, 0.64, 0.515);
+          R(steel, 0.24, 0.12, 0.08, 0.1, 0.9, 0.52);
+          R(steel, 0.5, 0.2, 0.05, 0.78, 0.78, 0.515);
+          R(matWood, 0.2, 0.26, 0.09, 1.12, 0.82, 0.52);
+          // Toolbox
+          R(steel, 0.62, 0.3, 0.36, -0.8, 1.25, 0);
+          R(yellow, 0.14, 0.08, 0.04, -0.8, 1.28, 0.185);
+          R(dark, 0.34, 0.06, 0.08, -0.8, 1.42, 0);
+          // Paint cans
+          for (const [cx2, cw, ch, cm] of [
+            [0.2, 0.3, 0.32, blue],
+            [0.55, 0.26, 0.26, yellow],
+          ] as [number, number, number, THREE.Material][]) {
+            const can = new THREE.Mesh(cylGeo, cm);
+            can.scale.set(cw, ch, cw);
+            can.position.set(cx2, 1.1 + ch / 2, 0.05);
+            rack.add(can);
+            const lid = new THREE.Mesh(cylGeo, steel);
+            lid.scale.set(cw * 0.88, 0.03, cw * 0.88);
+            lid.position.set(cx2, 1.1 + ch + 0.01, 0.05);
+            rack.add(lid);
+          }
+        } else if (s.name === 'FRESH\nMARKET') {
+          const crateColors = [14427686, 16347926, 1483594, 15381256];
+          crateColors.forEach((col, idx) => {
+            const crateX = s.x - 3.5 + idx * 1.65;
+            const crate = new THREE.Mesh(boxGeo, matWood);
+            crate.scale.set(1.35, 0.75, 1.1);
+            crate.position.set(crateX, 0.55, rowZ);
+            crate.userData.solid = { halfW: 0.7, halfD: 0.58 };
+            parent.add(crate);
+            const produce = new THREE.Mesh(boxGeo, addMat(`plazaProduce:${col}`, col, 0.8));
+            produce.scale.set(1.15, 0.28, 0.9);
+            produce.position.set(crateX, 1, rowZ);
+            parent.add(produce);
+          });
+        } else if (s.name === 'CHAPTER\nBOOKS') {
+          const bookCart = new THREE.Mesh(boxGeo, matWood);
+          bookCart.scale.set(2.4, 0.95, 1.1);
+          bookCart.position.set(s.x, 0.65, rowZ);
+          bookCart.userData.solid = { halfW: 1.25, halfD: 0.6 };
+          parent.add(bookCart);
+          const bookCols = [3900150, 15680580, 16096779, 1096065, 2278750];
+          bookCols.forEach((col, idx) => {
+            const book = new THREE.Mesh(boxGeo, addMat(`plazaBook:${col}`, col, 0.8));
+            book.scale.set(0.18, 0.36, 0.5);
+            book.position.set(s.x - 0.8 + idx * 0.4, 1.3, rowZ);
+            parent.add(book);
+          });
+        } else if (s.name === 'CLASSIC\nBARBER') {
+          // Barber pole on the promenade beside the barber shop: base plate, post and cap keep it on the ground
+          const bpX = s.x - 5.5;
+          const bpZ = frontZ + (s.facingSouth ? 0.9 : -0.9);
+          const bpGround = 0.22; // promenade top
+          const bpBase = new THREE.Mesh(cylGeo, matCurb);
+          bpBase.scale.set(0.54, 0.1, 0.54);
+          bpBase.position.set(bpX, bpGround + 0.05, bpZ);
+          parent.add(bpBase);
+          const bpPost = new THREE.Mesh(cylGeo, matPole);
+          bpPost.scale.set(0.2, 2.42, 0.2);
+          bpPost.position.set(bpX, bpGround + 1.21, bpZ);
+          bpPost.userData.solid = { halfW: 0.28, halfD: 0.28, walkThru: true };
+          parent.add(bpPost);
+          const barberPoleColors = [15680580, 16777215, 2450411, 16777215, 15680580];
+          barberPoleColors.forEach((col, idx) => {
+            const ring = new THREE.Mesh(
+              cylGeo,
+              sharedStdMat(`poleRing:${col}`, { color: col, emissive: col, emissiveIntensity: 0.2 }, ctx.sharedMats),
+            );
+            ring.scale.set(0.32, 0.34, 0.32);
+            ring.position.set(bpX, 1.1 + idx * 0.34, bpZ);
+            parent.add(ring);
+          });
+          const bpCap = new THREE.Mesh(cylGeo, matPole);
+          bpCap.scale.set(0.36, 0.08, 0.36);
+          bpCap.position.set(bpX, 2.67, bpZ);
+          parent.add(bpCap);
+          const bpFinial = new THREE.Mesh(sphereGeo, matPole);
+          bpFinial.scale.set(0.24, 0.24, 0.24);
+          bpFinial.position.set(bpX, 2.8, bpZ);
+          parent.add(bpFinial);
+        } else if (s.name === 'VINYL &\nMUSIC') {
+          const recordCart = new THREE.Mesh(boxGeo, matWood);
+          recordCart.scale.set(2.4, 0.95, 1.1);
+          recordCart.position.set(s.x, 0.65, rowZ);
+          recordCart.userData.solid = { halfW: 1.25, halfD: 0.6 };
+          parent.add(recordCart);
+          const sleeveCols = [0xf472b6, 0x38bdf8, 0xfde047, 0xa855f7, 0x4ade80, 0xf59e0b];
+          for (let i = 0; i < 8; i++) {
+            const col = sleeveCols[i % sleeveCols.length];
+            const sleeve = new THREE.Mesh(boxGeo, addMat(`plazaSleeve:${col}`, col, 0.65));
+            sleeve.scale.set(0.06, 0.6, 0.6);
+            sleeve.position.set(s.x - 0.9 + i * 0.24, 1.425, rowZ);
+            parent.add(sleeve);
+          }
+        }
+      }
+    };
 
     if (archetype === 0) {
       const parkGrass = new THREE.Mesh(boxGeo, matGrass);
@@ -5690,27 +5915,7 @@ export function createChunk(
           });
         }
       });
-      const breadCart = new THREE.Mesh(boxGeo, matWood);
-      breadCart.scale.set(2.4, 0.95, 1.2);
-      breadCart.position.set(-13, 0.65, -2.5);
-      breadCart.userData.solid = { halfW: 1.25, halfD: 0.65 };
-      parent.add(breadCart);
-      for (let b = -0.7; b <= 0.7; b += 0.45) {
-        const loaf = new THREE.Mesh(
-          boxGeo,
-          new THREE.MeshStandardMaterial({ color: 14251782, roughness: 0.85 }),
-        );
-        loaf.scale.set(0.32, 0.22, 0.55);
-        loaf.position.set(-13 + b, 1.22, -2.5);
-        parent.add(loaf);
-      }
-      addPatioTableUmbrella(8.5, -2.2, 1483594);
-      addPatioTableUmbrella(14.5, -2.2, 15357964);
-      const toolRack = new THREE.Mesh(boxGeo, matHydrant);
-      toolRack.scale.set(2.6, 1.1, 1);
-      toolRack.position.set(12, 0.72, 2.8);
-      toolRack.userData.solid = { halfW: 1.35, halfD: 0.55 };
-      parent.add(toolRack);
+      addPlazaShopProps(shops);
       // Paved courtyard promenade between north and south shop rows
       const shopPromenade = new THREE.Mesh(boxGeo, matSidewalk);
       shopPromenade.scale.set(41.12, 0.04, 10.7);
@@ -5892,55 +6097,7 @@ export function createChunk(
           });
         }
       });
-      const crateColors = [14427686, 16347926, 1483594, 15381256];
-      crateColors.forEach((col, idx) => {
-        const crate = new THREE.Mesh(boxGeo, matWood);
-        crate.scale.set(1.35, 0.75, 1.1);
-        crate.position.set(-16.5 + idx * 1.65, 0.55, -3.2);
-        crate.userData.solid = { halfW: 0.7, halfD: 0.58 };
-        parent.add(crate);
-        const produce = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
-        produce.scale.set(1.15, 0.28, 0.9);
-        produce.position.set(-16.5 + idx * 1.65, 1, -3.2);
-        parent.add(produce);
-      });
-      // Barber pole on the promenade beside the barber shop: base plate, post and cap keep it on the ground
-      const bpX = -18.5;
-      const bpZ = 4.2;
-      const bpGround = 0.22; // promenade top
-      const bpBase = new THREE.Mesh(cylGeo, matCurb);
-      bpBase.scale.set(0.54, 0.1, 0.54);
-      bpBase.position.set(bpX, bpGround + 0.05, bpZ);
-      parent.add(bpBase);
-      const bpPost = new THREE.Mesh(cylGeo, matPole);
-      bpPost.scale.set(0.2, 2.42, 0.2);
-      bpPost.position.set(bpX, bpGround + 1.21, bpZ);
-      bpPost.userData.solid = { halfW: 0.28, halfD: 0.28, walkThru: true };
-      parent.add(bpPost);
-      const barberPoleColors = [15680580, 16777215, 2450411, 16777215, 15680580];
-      barberPoleColors.forEach((col, idx) => {
-        const ring = new THREE.Mesh(
-          cylGeo,
-          sharedStdMat(`poleRing:${col}`, { color: col, emissive: col, emissiveIntensity: 0.2 }, ctx.sharedMats),
-        );
-        ring.scale.set(0.32, 0.34, 0.32);
-        ring.position.set(bpX, 1.1 + idx * 0.34, bpZ);
-        parent.add(ring);
-      });
-      const bpCap = new THREE.Mesh(cylGeo, matPole);
-      bpCap.scale.set(0.36, 0.08, 0.36);
-      bpCap.position.set(bpX, 2.67, bpZ);
-      parent.add(bpCap);
-      const bpFinial = new THREE.Mesh(sphereGeo, matPole);
-      bpFinial.scale.set(0.24, 0.24, 0.24);
-      bpFinial.position.set(bpX, 2.8, bpZ);
-      parent.add(bpFinial);
-      const bookCart = new THREE.Mesh(boxGeo, matWood);
-      bookCart.scale.set(2.4, 0.95, 1.1);
-      bookCart.position.set(12, 0.65, -3.2);
-      bookCart.userData.solid = { halfW: 1.25, halfD: 0.6 };
-      parent.add(bookCart);
-      addPatioTableUmbrella(11.5, 2.2, 8141549);
+      addPlazaShopProps(shops);
       // Paved courtyard promenade between north and south shop rows
       const shopPromenade2 = new THREE.Mesh(boxGeo, matSidewalk);
       shopPromenade2.scale.set(41.12, 0.04, 10.7);
